@@ -5,11 +5,11 @@ const send = (ws, data) => { try { ws.send(JSON.stringify(data)); } catch {} };
 
 async function snapshot(env, roomId) {
   const { results } = await env.DB.prepare(
-    `SELECT u.id, u.username, rp.seat, rp.is_ready
-     FROM zp_room_players rp JOIN users u ON u.id = rp.player_id
+    `SELECT p.id, p.username, rp.seat, rp.is_ready
+     FROM zp_room_players rp JOIN players p ON p.id = rp.player_id
      WHERE rp.room_id = ? ORDER BY rp.seat`
   ).bind(roomId).all();
-  return results.map((r) => ({ id: r.id, username: r.username, seat: r.seat, ready: r.is_ready === 1 }));
+  return results.map((r) => ({ id: r.id, username: r.username || 'بازیکن', seat: r.seat, ready: r.is_ready === 1 }));
 }
 
 export async function handleLobby(request, env, pl, roomCodeRaw) {
