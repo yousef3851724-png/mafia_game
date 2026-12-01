@@ -7,7 +7,7 @@ import { hashPassword, safeEqual, signJwt, verifyJwt } from './auth.js';
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 const err = (code, message, status) => json({ error: { code, message } }, status);
-const validUser = (u) => typeof u === 'string' && /^[\\w\\u0600-\\u06FF]{3,20}$/.test(u);
+const validUser = (u) => typeof u === 'string' && /^[\w\u0600-\u06FF]{3,20}$/.test(u);
 const validPass = (p) => typeof p === 'string' && p.length >= 6 && p.length <= 100;
 const normalizeUsername = (username) => username.trim().toLowerCase();
 
@@ -17,7 +17,7 @@ async function body(request) {
 
 export default {
   async fetch(request, env) {
-    const pathname = new URL(request.url).pathname.replace(/^\\/api\\/v1\\//, '/api/');
+    const pathname = new URL(request.url).pathname.replace(/^\/api\/v1\//, '/api/');
     const m = request.method;
 
     if (m === 'GET' && pathname === '/health') {
