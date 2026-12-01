@@ -17,9 +17,9 @@ async function readBody(request) {
 const getRoom = (env, code) =>
   env.DB.prepare('SELECT * FROM zp_rooms WHERE code = ?').bind(code).first();
 
-const isMember = (env, roomId, userId) =>
+const isMember = (env, roomId, playerId) =>
   env.DB.prepare('SELECT 1 AS x FROM zp_room_players WHERE room_id = ? AND player_id = ?')
-    .bind(roomId, userId).first();
+    .bind(roomId, playerId).first();
 
 // Keep the Worker role distribution aligned with backend/src/game-rules.js.
 function assignRoles(ids) {
@@ -41,15 +41,15 @@ function assignRoles(ids) {
   return ids.map((playerId, index) => ({ playerId, role: roles[index] }));
 }
 
-async function route(request, env, pathname, userId) {
+async function route(request, env, pathname, playerId) {
   const m = request.method;
   const sub = pathname.split('/').filter(Boolean).slice(2);
 
   if (sub.length === 0 && m === 'GET') {
     const { results } = await env.DB.prepare(
-      `SELECT r.id, r.code, r.status, r.max_players, r.created_at, COALESCE(u.username, 'بازیکن') AS owner_name,
+      `SELECT r.id, r.code, r.status, r.max_players, r.created_at, COALESCE(p.username, 'بازیکن') AS owner_name,
          (SELECT COUNT(*) FROM zp_room_players rp WHERE rp.room_id = r.id) AS player_count
-       FROM zp_rooms r LEFT JOIN users u ON u.id = r.owner_id
+       FROM zp_rooms r LEFT JOIN players p ON p.id = r.owner_id
        WHERE r.status = 'waiting' ORDER BY r.created_at DESC LIMIT 50`
     ).all();
     return json({ rooms: results.map((r) => ({
@@ -67,9 +67,9 @@ async function route(request, env, pathname, userId) {
     const code = newCode();
     await env.DB.batch([
       env.DB.prepare('INSERT INTO zp_rooms (id, code, owner_id, max_players) VALUES (?,?,?,?)')
-        .bind(id, code, userId, max),
+        .bind(id, code, playerId, max),
       env.DB.prepare('INSERT INTO zp_room_players (room_id, player_id, seat) VALUES (?,?,1)')
-        .bind(id, userId)
+        .bind(id, playerId)
     ]);
     return json({ room: { id, code, status: 'waiting', maxPlayers: max } }, 201);
   }
@@ -80,7 +80,7 @@ async function route(request, env, pathname, userId) {
     const room = await getRoom(env, code);
     if (!room || room.status !== 'waiting')
       return fail(404, 'ROOM_UNAVAILABLE', 'اتاق پیدا نشد یا دیگر پذیرای بازیکن نیست.');
-    if (await isMember(env, room.id, userId)) return json({ room: { roomId: room.id, code: room.code } });
+    if (await isMember(env, room.id, playerId)) return json({ room: { roomId: room.id, code: room.code } });
     const { results } = await env.DB.prepare('SELECT seat FROM zp_room_players WHERE room_id = ?')
       .bind(room.id).all();
     const used = new Set(results.map((r) => r.seat));
@@ -88,7 +88,7 @@ async function route(request, env, pathname, userId) {
     while (used.has(seat)) seat++;
     const ins = await env.DB.prepare(
       'INSERT INTO zp_room_players (room_id, player_id, seat) SELECT ?1, ?2, ?3 WHERE (SELECT COUNT(*) FROM zp_room_players WHERE room_id = ?1) < ?4'
-    ).bind(room.id, userId, seat, room.max_players).run();
+    ).bind(room.id, playerId, seat, room.max_players).run();
     if (ins.meta.changes !== 1) return fail(409, 'ROOM_FULL', 'ظرفیت اتاق تکمیل است.');
     return json({ room: { roomId: room.id, code: room.code } });
   }
@@ -104,19 +104,19 @@ async function route(request, env, pathname, userId) {
       if (!room || room.status !== 'waiting') return fail(404, 'ROOM_UNAVAILABLE', 'اتاق در دسترس نیست.');
       const up = await env.DB.prepare(
         'UPDATE zp_room_players SET is_ready = ? WHERE room_id = ? AND player_id = ?'
-      ).bind(b.ready ? 1 : 0, room.id, userId).run();
+      ).bind(b.ready ? 1 : 0, room.id, playerId).run();
       if (up.meta.changes !== 1) return fail(403, 'NOT_IN_ROOM', 'عضو این اتاق نیستید.');
       return json({ roomId: room.id, ready: b.ready });
     }
 
     if (sub[1] === 'start' && m === 'POST') {
       if (!room || room.status !== 'waiting') return fail(404, 'ROOM_UNAVAILABLE', 'اتاق در دسترس نیست.');
-      if (room.owner_id !== userId) return fail(403, 'OWNER_ONLY', 'فقط سازنده اتاق می‌تواند بازی را آغاز کند.');
+      if (room.owner_id !== playerId) return fail(403, 'OWNER_ONLY', 'فقط سازنده اتاق می‌تواند بازی را آغاز کند.');
       const { results } = await env.DB.prepare(
         'SELECT player_id, is_ready FROM zp_room_players WHERE room_id = ? ORDER BY seat'
       ).bind(room.id).all();
       if (results.length < 4) return fail(409, 'NOT_ENOUGH_PLAYERS', 'برای شروع حداقل ۴ بازیکن لازم است.');
-      if (results.some((r) => !r.is_ready && r.player_id !== userId))
+      if (results.some((r) => !r.is_ready && r.player_id !== playerId))
         return fail(409, 'PLAYERS_NOT_READY', 'همه بازیکنان باید آماده باشند.');
       const ids = results.map((r) => r.player_id);
       const state = { phase: 'night', round: 1, alivePlayerIds: ids, roles: assignRoles(ids), votes: {}, nightActions: {} };
@@ -129,9 +129,9 @@ async function route(request, env, pathname, userId) {
 
     if (sub[1] === 'state' && m === 'GET') {
       if (!room) return fail(404, 'ROOM_NOT_FOUND', 'اتاق پیدا نشد.');
-      if (!(await isMember(env, room.id, userId))) return fail(403, 'NOT_IN_ROOM', 'عضو این اتاق نیستید.');
+      if (!(await isMember(env, room.id, playerId))) return fail(403, 'NOT_IN_ROOM', 'عضو این اتاق نیستید.');
       const state = room.game_state ? JSON.parse(room.game_state) : {};
-      const own = Array.isArray(state.roles) ? state.roles.find((i) => i.playerId === userId) : null;
+      const own = Array.isArray(state.roles) ? state.roles.find((i) => i.playerId === playerId) : null;
       const live = room.status === 'in_game' || room.status === 'finished';
       return json({
         room: { code, status: room.status, version: room.version },
@@ -146,10 +146,10 @@ async function route(request, env, pathname, userId) {
   return fail(404, 'NOT_FOUND', 'route not found');
 }
 
-export async function handleRooms(request, env, pathname, userId) {
+export async function handleRooms(request, env, pathname, playerId) {
   try {
-    return await route(request, env, pathname, userId);
-  } catch (e) {
+    return await route(request, env, pathname, playerId);
+  } catch {
     return fail(500, 'SERVER_ERROR', 'خطای سرور');
   }
 }
