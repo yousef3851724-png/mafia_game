@@ -6,17 +6,15 @@ import { hashPassword, safeEqual, signJwt, verifyJwt } from './auth.js';
 
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
+const err = (code, message, status) => json({ error: { code, message } }, status);
 const validUser = (u) => typeof u === 'string' && /^[\p{L}\p{N}_-]{3,24}$/u.test(u);
-const validUser = (u) => typeof u === 'string' && /^[\\p{L}\\p{N}_-]{3,24}$/u.test(u);
 const validPass = (p) => typeof p === 'string' && p.length >= 10 && p.length <= 128;
 
 async function body(request) {
   try { return await request.json(); } catch { return {}; }
-    const pathname = new URL(request.url).pathname.replace(/^\/api\/v1\//, '/api/');
 
 export default {
-  async fetch(request, env) {
-    const pathname = new URL(request.url).pathname.replace(/^\\/api\\/v1\\//, '/api/');
+    const pathname = new URL(request.url).pathname.replace(/^\/api\/v1\//, '/api/');
     const m = request.method;
 
     if (m === 'GET' && pathname === '/health') {
