@@ -1,6 +1,6 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "mafia-api-v2",
+  "name": "yoused3851724-png",
   "main": "src/index.js",
   "compatibility_date": "2026-10-01",
   "workers_dev": true,
@@ -12,6 +12,9 @@
       "database_id": "05333b38-bcb1-4775-a995-0d3a8c652501",
       "migrations_dir": "migrations"
     }
+  ],
+  "kv_namespaces": [
+    { "binding": "KV", "id": "9f43c01bee0b491ba75a0c86f53893ec" }
   ],
   "durable_objects": {
     "bindings": [
