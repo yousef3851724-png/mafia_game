@@ -24,12 +24,13 @@ const page = (ok) => new Response(
 const fail = (env, id) =>
   env.DB.prepare("UPDATE zp_payments SET status='failed' WHERE id=? AND status='pending'").bind(id).run();
 
-export async function handlePayments(request, env, pathname, userId) {
+export async function handlePayments(request, env, pathname, playerId) {
   const m = request.method;
 
   if (m === 'GET' && pathname === '/api/payments/packages') return json({ packages: PACKAGES });
 
   if (m === 'POST' && pathname === '/api/payments/create') {
+    if (!playerId) return json({ error: { code: 'UNAUTHORIZED' } }, 401);
     if (!env.ZARINPAL_MERCHANT_ID) return json({ error: { code: 'PAYMENTS_NOT_CONFIGURED' } }, 503);
     let b = {};
     try { b = await request.json(); } catch {}
@@ -44,7 +45,7 @@ export async function handlePayments(request, env, pathname, userId) {
     const authority = out.data.authority;
     await env.DB.prepare(
       'INSERT INTO zp_payments (user_id, package_id, amount_toman, coins, diamonds, authority) VALUES (?,?,?,?,?,?)'
-    ).bind(userId, b.packageId, pkg.toman, pkg.coins, pkg.diamonds, authority).run();
+    ).bind(playerId, b.packageId, pkg.toman, pkg.coins, pkg.diamonds, authority).run();
     return json({ payUrl: `https://${host}/pg/StartPay/${authority}` });
   }
 
@@ -63,7 +64,7 @@ export async function handlePayments(request, env, pathname, userId) {
       "UPDATE zp_payments SET status='paid', ref_id=?, paid_at=strftime('%s','now') WHERE id=? AND status='pending'"
     ).bind(String(out.data.ref_id || ''), p.id).run();
     if (flip.meta.changes === 1) {
-      await env.DB.prepare('UPDATE users SET coins = coins + ?, diamonds = diamonds + ? WHERE id = ?')
+      await env.DB.prepare('UPDATE players SET coins = coins + ?, diamonds = diamonds + ? WHERE id = ?')
         .bind(p.coins, p.diamonds, p.user_id).run();
     }
     return page(true);
