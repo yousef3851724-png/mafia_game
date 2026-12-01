@@ -1,5 +1,14 @@
--- Add Worker authentication fields to the existing player identity table.
--- Existing player IDs, balances, tokens, roles, items, and purchase history are preserved.
+-- Create the legacy-compatible base table on fresh databases.
+-- On existing databases this is a no-op and preserves every current row.
+CREATE TABLE IF NOT EXISTS players (
+  id TEXT PRIMARY KEY,
+  coins INTEGER NOT NULL DEFAULT 0,
+  diamonds INTEGER NOT NULL DEFAULT 0,
+  token TEXT,
+  role TEXT NOT NULL DEFAULT 'player'
+);
+
+-- Add Worker authentication/profile fields without replacing player identities.
 ALTER TABLE players ADD COLUMN username TEXT;
 ALTER TABLE players ADD COLUMN username_normalized TEXT;
 ALTER TABLE players ADD COLUMN password_hash TEXT;
