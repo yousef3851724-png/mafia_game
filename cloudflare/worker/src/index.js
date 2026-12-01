@@ -7,7 +7,7 @@ import { hashPassword, safeEqual, signJwt, verifyJwt } from './auth.js';
 const json = (data, status = 200) =>
   Response.json(data, { status, headers: { 'cache-control': 'no-store' } });
 const err = (code, message, status) => json({ error: { code, message } }, status);
-const validUser = (u) => typeof u === 'string' && /^[\p{L}\p{N}_-]{3,24}$/u.test(u);
+const validUser = (u) => typeof u === 'string' && /^[\\p{L}\\p{N}_-]{3,24}$/u.test(u);
 const validPass = (p) => typeof p === 'string' && p.length >= 10 && p.length <= 128;
 
 async function body(request) {
@@ -16,17 +16,30 @@ async function body(request) {
 
 export default {
   async fetch(request, env) {
-    const pathname = new URL(request.url).pathname.replace(/^\/api\/v1\//, '/api/');
+    const pathname = new URL(request.url).pathname.replace(/^\\/api\\/v1\\//, '/api/');
     const m = request.method;
 
     if (m === 'GET' && pathname === '/health') {
+      let database = 'missing';
+      if (env.DB) {
+        try {
+          await env.DB.prepare('SELECT 1 AS ok').first();
+          database = 'ok';
+        } catch {
+          database = 'unavailable';
+        }
+      }
+      const jwt = env.JWT_SECRET ? 'configured' : 'missing';
+      const websocket = env.LOBBY ? 'configured' : 'missing';
+      const ready = database === 'ok' && jwt === 'configured' && websocket === 'configured';
       return json({
         service: 'Mafia Radical API Worker',
-        status: 'ok',
-        database: env.DB ? 'configured' : 'not_configured',
-        websocket: env.LOBBY ? 'configured' : 'not_configured',
+        status: ready ? 'ok' : 'degraded',
+        database,
+        jwt,
+        websocket,
         phase: 'auth_rooms_payments'
-      });
+      }, ready ? 200 : 503);
     }
 
     if (!env.DB || !env.JWT_SECRET) return err('NOT_CONFIGURED', 'DB or JWT_SECRET missing', 503);
@@ -39,7 +52,7 @@ export default {
     }
 
     if (pathname === '/api/rooms' || pathname.startsWith('/api/rooms/')) {
-      const token = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
+      const token = (request.headers.get('authorization') || '').replace(/^Bearer /i, '');
       const pl = await verifyJwt(token, env.JWT_SECRET);
       if (!pl) return err('UNAUTHORIZED', 'توکن نامعتبر', 401);
       return handleRooms(request, env, pathname, pl.sub);
@@ -48,7 +61,7 @@ export default {
     if (pathname.startsWith('/api/payments/')) {
       let userId = null;
       if (pathname === '/api/payments/create') {
-        const token = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
+        const token = (request.headers.get('authorization') || '').replace(/^Bearer /i, '');
         const pl = await verifyJwt(token, env.JWT_SECRET);
         if (!pl) return err('UNAUTHORIZED', 'توکن نامعتبر', 401);
         userId = pl.sub;
@@ -58,39 +71,63 @@ export default {
     }
 
     if (m === 'POST' && pathname === '/api/auth/register') {
-      const { username: rawUsername, password } = await body(request);
-      const username = typeof rawUsername === 'string' ? rawUsername.trim() : '';
-      if (!validUser(username)) return err('VALIDATION_ERROR', 'نام کاربری معتبر نیست.', 400);
+      const input = await body(request);
+      const rawUsername = input.username;
+      const username = typeof rawUsername === 'string' ? rawUsername.trim().toLowerCase() : '';
+      const password = input.password;
+      if (!validUser(username)) return err('VALIDATION_ERROR', 'نام کاربری باید ۳ تا ۲۴ نویسه معتبر باشد.', 400);
       if (!validPass(password)) return err('VALIDATION_ERROR', 'گذرواژه باید بین ۱۰ تا ۱۲۸ کاراکتر باشد.', 400);
+      if (typeof input.referralCode === 'string' && input.referralCode.trim()) {
+        return err('REFERRAL_NOT_AVAILABLE', 'کد دعوت هنوز در نسخه Cloudflare فعال نشده است.', 400);
+      }
+
       const { hash, salt } = await hashPassword(password);
       const id = crypto.randomUUID();
       try {
-        await env.DB.prepare('INSERT INTO users (id, username, password_hash, salt, coins, diamonds) VALUES (?, ?, ?, ?, 500, 10)')
-          .bind(id, username, hash, salt).run();
+        // D1 batch is atomic. New accounts are represented in both tables:
+        // users owns credentials; players preserves wallet/shop foreign-key compatibility.
+        await env.DB.batch([
+          env.DB.prepare(
+            'INSERT INTO users (id, username, password_hash, salt, coins, diamonds) VALUES (?, ?, ?, ?, 500, 10)'
+          ).bind(id, username, hash, salt),
+          env.DB.prepare(
+            'INSERT INTO players (id, coins, diamonds) VALUES (?, 500, 10)'
+          ).bind(id)
+        ]);
       } catch (e) {
         if (String(e).includes('UNIQUE')) return err('USERNAME_TAKEN', 'این نام کاربری قبلاً ثبت شده است.', 409);
         throw e;
       }
-      // Explicit defaults apply only to this newly inserted account; existing balances are untouched.
-      return json({ token: await signJwt({ sub: id, username }, env.JWT_SECRET), player: { id, username, coins: 500, diamonds: 10 } }, 201);
+      const player = { id, username, coins: 500, diamonds: 10 };
+      return json({ token: await signJwt({ sub: id, username }, env.JWT_SECRET), player }, 201);
     }
 
     if (m === 'POST' && pathname === '/api/auth/login') {
-      const { username: rawUsername, password } = await body(request);
-      const username = typeof rawUsername === 'string' ? rawUsername.trim() : '';
-      if (!validUser(username) || !validPass(password)) return err('INVALID_CREDENTIALS', 'نام کاربری یا رمز اشتباه است.', 401);
+      const input = await body(request);
+      const username = typeof input.username === 'string' ? input.username.trim().toLowerCase() : '';
+      const password = input.password;
+      if (!validUser(username) || !validPass(password)) {
+        return err('INVALID_CREDENTIALS', 'نام کاربری یا رمز اشتباه است.', 401);
+      }
       const u = await env.DB.prepare('SELECT * FROM users WHERE username = ?').bind(username).first();
       if (!u) return err('INVALID_CREDENTIALS', 'نام کاربری یا رمز اشتباه است.', 401);
       const { hash } = await hashPassword(password, u.salt);
-      if (!safeEqual(hash, u.password_hash)) return err('INVALID_CREDENTIALS', 'نام کاربری یا رمز اشتباه است.', 401);
-      return json({ token: await signJwt({ sub: u.id, username: u.username }, env.JWT_SECRET), player: { id: u.id, username: u.username, coins: u.coins, diamonds: u.diamonds } });
+      if (!safeEqual(hash, u.password_hash)) {
+        return err('INVALID_CREDENTIALS', 'نام کاربری یا رمز اشتباه است.', 401);
+      }
+      return json({
+        token: await signJwt({ sub: u.id, username: u.username }, env.JWT_SECRET),
+        player: { id: u.id, username: u.username, coins: u.coins, diamonds: u.diamonds }
+      });
     }
 
     if (m === 'GET' && pathname === '/api/me') {
-      const token = (request.headers.get('authorization') || '').replace(/^Bearer /, '');
+      const token = (request.headers.get('authorization') || '').replace(/^Bearer /i, '');
       const p = await verifyJwt(token, env.JWT_SECRET);
       if (!p) return err('UNAUTHORIZED', 'توکن نامعتبر', 401);
-      const u = await env.DB.prepare('SELECT id, username, coins, diamonds FROM users WHERE id = ?').bind(p.sub).first();
+      const u = await env.DB.prepare(
+        'SELECT id, username, coins, diamonds FROM users WHERE id = ?'
+      ).bind(p.sub).first();
       return u ? json({ player: u }) : err('ACCOUNT_NOT_FOUND', 'حساب کاربری پیدا نشد.', 401);
     }
 
