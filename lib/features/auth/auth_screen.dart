@@ -17,7 +17,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _username = TextEditingController();
   final _password = TextEditingController();
   final _referral = TextEditingController();
-  static const _apiBase = String.fromEnvironment('API_BASE_URL');
+  static const _apiBase = String.fromEnvironment('API_BASE_URL', defaultValue: String.fromEnvironment('MAFIA_API_BASE_URL'));
   bool _register = false, _busy = false, _hidePassword = true;
   String? _error;
 
@@ -49,7 +49,7 @@ class _AuthScreenState extends State<AuthScreen> {
       if (data is! Map || data['token'] is! String) throw Exception('پاسخ سرور معتبر نیست.');
       final prefs = await SharedPreferences.getInstance();
       await prefs.setString('mafia_radical_access_token', data['token'] as String);
-      final player = data['player'];
+      final player = data['user'] ?? data['player'];
       if (player is Map && player['id'] != null) await prefs.setString('mafia_radical_player_id', player['id'].toString());
       if (mounted) context.go(RadicalRoutes.home);
     } catch (e) {
@@ -80,7 +80,7 @@ class _AuthScreenState extends State<AuthScreen> {
             TextFormField(
               controller: _username, textInputAction: TextInputAction.next,
               decoration: const InputDecoration(labelText: 'نام کاربری', prefixIcon: Icon(Icons.person_outline)),
-              validator: (v) => (v?.trim().length ?? 0) < 3 || (v?.trim().length ?? 0) > 24 ? 'نام کاربری باید ۳ تا ۲۴ نویسه باشد.' : null,
+              validator: (v) => (v?.trim().length ?? 0) < 3 || (v?.trim().length ?? 0) > 20 ? 'نام کاربری باید ۳ تا ۲۰ نویسه باشد.' : null,
             ),
             const SizedBox(height: 14),
             TextFormField(
@@ -89,7 +89,7 @@ class _AuthScreenState extends State<AuthScreen> {
               onFieldSubmitted: (_) { if (!_register) _submit(); },
               decoration: InputDecoration(labelText: 'گذرواژه', prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(onPressed: () => setState(() => _hidePassword = !_hidePassword), icon: Icon(_hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined))),
-              validator: (v) => (v?.length ?? 0) < 10 ? 'گذرواژه باید حداقل ۱۰ نویسه باشد.' : null,
+              validator: (v) => (v?.length ?? 0) < 6 ? 'گذرواژه باید حداقل ۶ نویسه باشد.' : null,
             ),
             if (_register) ...[
               const SizedBox(height: 14),
