@@ -22,7 +22,7 @@ function verifyAccessToken(token, config) {
 function requireAuth(config, pool) {
   return async (req, res, next) => {
     const header = req.get('authorization') || '';
-    const match = /^Bearer\s+(.+)$/i.exec(header);
+    const match = /^Bearer\s+(\S+)$/i.exec(header);
     if (!match) return res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'ورود به حساب لازم است.' } });
     try {
       req.auth = verifyAccessToken(match[1], config);
