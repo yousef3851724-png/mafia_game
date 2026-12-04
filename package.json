@@ -13,7 +13,7 @@
   },
   "dependencies": {
     "pg": "^8.23.1",
-    "ws": "^8.18.3"
+    "ws": "^8.23.1"
   },
   "devDependencies": {
     "vitest": "^5.1.0",
