@@ -16,6 +16,7 @@
     "check": "node --check src/server.js && node --check src/config.js && node --check src/db.js && node --check src/security.js && node --check src/game-rules.js && node --check src/migrate.js && node --check src/moderation.js && node --check src/render-sandboxes.js"
   },
   "dependencies": {
+    "@renderinc/sdk": "^1.8.0",
     "argon2": "^0.43.1",
     "cors": "^2.8.5",
     "dotenv": "^16.6.1",
@@ -25,8 +26,7 @@
     "jsonwebtoken": "^9.0.2",
     "openai": "^7.33.0",
     "pg": "^8.16.3",
-    "ws": "^8.18.3",
-    "zod": "^4.1.11",
-    "@renderinc/sdk": "^1.8.0"
+    "ws": "^8.23.1",
+    "zod": "^4.1.11"
   }
 }
