@@ -2,7 +2,7 @@
 ///
 /// سناریوهای دوستانه برای بازی آزاد هستند و سناریوهای ۱۰ نفره
 /// می‌توانند در حالت Ranked نیز فعال باشند.
-enum ScenarioFamily { classic, advanced, modern, custom, hunter }
+enum ScenarioFamily { classic, advanced, modern, custom, hunter, royal }
 
 enum ScenarioMode { friendly, ranked }
 
@@ -95,6 +95,16 @@ class ScenarioCatalog {
       minPlayers: 15,
       maxPlayers: 20,
       roles: ['مافیا', 'پدرخوانده', 'تک‌تیرانداز', 'ردیاب', 'شکارچی ارشد', 'دکتر', 'کارآگاه', 'محافظ', 'شهردار', 'روانشناس', 'تکاور', 'شهروند'],
+      allowedModes: {ScenarioMode.friendly},
+    ),
+    ScenarioDefinition(
+      id: 'royal_betrayal_12',
+      title: 'پادشاهی خیانت',
+      description: 'سناریوی ۱۲ نفره فانتزی با رئیس ماسونِ جذب‌کننده، سه شهروند قابل جذب و جاسوس نفوذیِ ساید پادشاهی.',
+      family: ScenarioFamily.royal,
+      minPlayers: 12,
+      maxPlayers: 12,
+      roles: ['پادشاه', 'نگهبان', 'دکتر', 'کارآگاه', 'شهروند قابل خرید', 'شهروند قابل خرید', 'شهروند قابل خرید', 'شهروند', 'مشاور خائن', 'قاتل', 'رئیس ماسون', 'جاسوس'],
       allowedModes: {ScenarioMode.friendly},
     ),
     ScenarioDefinition(
