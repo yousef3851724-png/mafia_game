@@ -100,7 +100,7 @@ class ScenarioCatalog {
     ScenarioDefinition(
       id: 'royal_betrayal_12',
       title: 'پادشاهی خیانت',
-      description: 'سناریوی ۱۲ نفره فانتزی با رئیس ماسونِ جذب‌کننده، سه شهروند قابل جذب و جاسوس نفوذیِ ساید پادشاهی.',
+      description: 'سناریوی ۱۲ نفره فانتزی با رئیس ماسونِ ساید شهروندی، لینک مخفی حداکثر سه‌نفره و جاسوس نفوذیِ محافظ لینک.',
       family: ScenarioFamily.royal,
       minPlayers: 12,
       maxPlayers: 12,
