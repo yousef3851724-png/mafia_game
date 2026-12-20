@@ -16,7 +16,6 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
-    "vitest": "^5.1.0",
-    "wrangler": "^4.171.0"
+    "vitest": "^5.1.0"
   }
 }
