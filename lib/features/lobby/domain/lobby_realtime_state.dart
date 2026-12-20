@@ -24,7 +24,7 @@ class LobbyPlayerRT extends Equatable {
 
   factory LobbyPlayerRT.fromJson(Map<String, dynamic> j) => LobbyPlayerRT(
         id: j['id'] as String,
-        name: j['name'] as String? ?? 'بازیکن',
+        name: j['name'] as String? ?? j['username'] as String? ?? 'بازیکن',
         avatarUrl: j['avatarUrl'] as String?,
         ready: j['ready'] as bool? ?? false,
         isHost: j['isHost'] as bool? ?? false,
