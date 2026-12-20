@@ -49,7 +49,14 @@ class LobbySocket {
     }
 
     try {
-      final uri = Uri.parse('$url?roomId=$roomId&playerId=$playerId${token != null ? "&token=$token" : ""}');
+      if (token == null || token.trim().isEmpty) {
+        throw StateError('نشست ورود معتبر نیست؛ دوباره وارد حساب شوید.');
+      }
+      final base = Uri.parse(url);
+      final uri = base.replace(queryParameters: {
+        'roomCode': roomId.trim().toUpperCase(),
+        'token': token,
+      });
       _channel = WebSocketChannel.connect(uri);
       await _channel!.ready;
 
@@ -127,7 +134,7 @@ class LobbySocket {
     }
   }
 
-  void setReady(bool ready) => _send({'type': 'ready', 'value': ready});
+  void setReady(bool ready) => _send({'type': 'ready', 'ready': ready});
   void kick(String playerId) => _send({'type': 'kick', 'playerId': playerId});
   void startGame() => _send({'type': 'start'});
   void sendChat(String text) => _send({'type': 'chat', 'text': text});
