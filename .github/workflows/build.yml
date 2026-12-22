@@ -70,13 +70,6 @@ jobs:
           test -n "$KEY_ALIAS" || (echo "::error::Missing KEY_ALIAS repository secret" && exit 1)
           test -n "$KEY_PASSWORD" || (echo "::error::Missing KEY_PASSWORD repository secret" && exit 1)
 
-      - name: Verify release keystore alias
-        env:
-          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-        run: |
-          keytool -list -keystore android/mafia-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
-
       - name: Prepare production signing key
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_BASE64 }}
@@ -91,6 +84,13 @@ jobs:
           keyAlias=$KEY_ALIAS
           storeFile=../mafia-release.jks
           EOF
+
+      - name: Verify release keystore alias
+        env:
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          keytool -list -keystore android/mafia-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
 
       - name: Get dependencies
         run: flutter pub get
