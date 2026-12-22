@@ -15,12 +15,8 @@ pluginManagement {
         maven { url = uri("https://gradle.iranrepo.ir") }
         maven { url = uri("https://gradle.jamko.ir") }
         
-        // ۲. میرورهای چین (Aliyun) - بسیار مطمئن برای دانلود AGP
-        maven { url = uri("https://maven.aliyun.com/repository/google") }
-        maven { url = uri("https://maven.aliyun.com/repository/public") }
-        maven { url = uri("https://maven.aliyun.com/repository/gradle-plugin") }
         
-        // ۳. منابع رسمی (پشتیبان)
+        // منابع رسمی Gradle
         google()
         mavenCentral()
         gradlePluginPortal()
