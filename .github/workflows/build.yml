@@ -85,6 +85,13 @@ jobs:
           storeFile=../mafia-release.jks
           EOF
 
+      - name: Verify release keystore alias
+        env:
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          keytool -list -keystore android/mafia-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
+
       - name: Get dependencies
         run: flutter pub get
 
@@ -105,7 +112,7 @@ jobs:
       - name: Build signed release APK with unique Android versionCode
         env:
           BUILD_NUMBER: ${{ github.run_number }}
-        run: flutter build apk --release --android-skip-build-dependency-validation --build-number "$BUILD_NUMBER" --dart-define=MAFIA_API_BASE_URL=https://mafia-radical-api2.liara.run --dart-define=API_BASE_URL=https://mafia-radical-api2.liara.run --dart-define=MAFIA_WS_URL=wss://mafia-radical-api2.liara.run/lobby --dart-define=MAFIA_USE_MOCK=false
+        run: flutter build apk --release --android-skip-build-dependency-validation --build-number "$BUILD_NUMBER" --dart-define=MAFIA_API_BASE_URL=https://api.yh-avid.ir --dart-define=API_BASE_URL=https://api.yh-avid.ir --dart-define=MAFIA_WS_URL=wss://api.yh-avid.ir/lobby --dart-define=MAFIA_USE_MOCK=false
 
       - name: Verify APK exists and is signed
         run: |
