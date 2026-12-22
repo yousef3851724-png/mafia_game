@@ -1,0 +1,75 @@
+name: Deploy Mafia Radical Backend to Liara
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "backend/**"
+      - "liara.json"
+      - ".github/workflows/liara.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: liara-production
+  cancel-in-progress: false
+
+jobs:
+  test-and-deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Validate Liara configuration
+        run: |
+          node -e "const c=require('./liara.json'); if(c.app!=='mafia-radical-api'||c.platform!=='node'||c.path!=='backend'||c.port!==3000||c.node?.version!=='22') process.exit(1)"
+          test -f backend/package-lock.json
+          test -f backend/src/server.js
+          test -f backend/src/migrate.js
+
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+
+      - name: Run backend checks
+        working-directory: backend
+        run: |
+          npm run check
+          npm test
+
+      - name: Verify Liara deployment secret
+        env:
+          LIARA_TOKEN: ${{ secrets.LIARA_API_TOKEN }}
+        run: |
+          if [ -z "$LIARA_TOKEN" ]; then
+            echo "::error::Repository secret LIARA_API_TOKEN is missing."
+            exit 1
+          fi
+
+      - name: Install Liara CLI
+        run: npm install --global @liara/cli@9
+
+      - name: Deploy to Liara
+        env:
+          LIARA_TOKEN: ${{ secrets.LIARA_API_TOKEN }}
+          http_proxy: http://proxy.liara.ir:6666
+          https_proxy: http://proxy.liara.ir:6666
+        run: |
+          liara deploy \
+            --app="mafia-radical-api" \
+            --port=3000 \
+            --api-token="$LIARA_TOKEN" \
+            --no-app-logs
