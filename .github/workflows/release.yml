@@ -28,7 +28,7 @@ jobs:
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
-          channel: stable
+          flutter-version: '3.47.7'
           cache: true
 
       - name: Validate signing secrets
@@ -42,6 +42,13 @@ jobs:
           test -n "$STORE_PASSWORD"
           test -n "$KEY_ALIAS"
           test -n "$KEY_PASSWORD"
+
+      - name: Verify release keystore alias
+        env:
+          STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        run: |
+          keytool -list -keystore android/mafia-release.jks -storepass "$STORE_PASSWORD" -alias "$KEY_ALIAS" >/dev/null
 
       - name: Prepare release keystore
         env:
@@ -72,10 +79,10 @@ jobs:
         run: flutter test
 
       - name: Build signed release APK
-        run: flutter build apk --release --android-skip-build-dependency-validation --dart-define=MAFIA_API_BASE_URL=https://mafia-radical-api2.liara.run --dart-define=API_BASE_URL=https://mafia-radical-api2.liara.run --dart-define=MAFIA_WS_URL=wss://mafia-radical-api2.liara.run/lobby --dart-define=MAFIA_USE_MOCK=false
+        run: flutter build apk --release --android-skip-build-dependency-validation --dart-define=MAFIA_API_BASE_URL=https://api.yh-avid.ir --dart-define=API_BASE_URL=https://api.yh-avid.ir --dart-define=MAFIA_WS_URL=wss://mafia-radical-api2.liara.run/lobby --dart-define=MAFIA_USE_MOCK=false
 
       - name: Build signed release AAB
-        run: flutter build appbundle --release --dart-define=MAFIA_API_BASE_URL=https://mafia-radical-api2.liara.run --dart-define=API_BASE_URL=https://mafia-radical-api2.liara.run --dart-define=MAFIA_WS_URL=wss://mafia-radical-api2.liara.run/lobby --dart-define=MAFIA_USE_MOCK=false
+        run: flutter build appbundle --release --dart-define=MAFIA_API_BASE_URL=https://api.yh-avid.ir --dart-define=API_BASE_URL=https://api.yh-avid.ir --dart-define=MAFIA_WS_URL=wss://mafia-radical-api2.liara.run/lobby --dart-define=MAFIA_USE_MOCK=false
 
       - name: Verify APK signature
         run: |
