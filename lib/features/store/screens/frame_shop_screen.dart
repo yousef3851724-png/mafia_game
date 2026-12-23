@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/providers/app_providers.dart';
@@ -122,7 +123,7 @@ class FrameShopScreen extends ConsumerWidget {
                                   : RadicalTheme.gold,
                             ),
                             const SizedBox(width: 4),
-                            Text('$price',
+                            Text('${faDigits(price)}',
                                 style: RadicalTheme.textTheme.bodyMedium),
                           ],
                         ),

@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/models/scenario_catalog.dart';
@@ -46,8 +47,8 @@ class _PassAndPlayGameScreenState extends State<PassAndPlayGameScreen> {
             Text('فاز: ${_state.phase.name}',
                 style: const TextStyle(fontSize: 18)),
             const SizedBox(height: 16),
-            Text('بازیکن‌های زنده: ${_state.alivePlayers.length}'),
-            Text('مافیاهای زنده: ${_state.aliveMafia.length}'),
+            Text('بازیکن‌های زنده: ${faDigits(_state.alivePlayers.length)}'),
+            Text('مافیاهای زنده: ${faDigits(_state.aliveMafia.length)}'),
             const SizedBox(height: 16),
             const Divider(),
             Expanded(

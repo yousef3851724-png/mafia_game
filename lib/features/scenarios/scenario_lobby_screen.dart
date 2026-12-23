@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 import 'package:flutter/material.dart';
 
 import '../../core/theme/radical_theme.dart';
@@ -220,7 +221,7 @@ class _ScenarioLobbyScreenState extends State<ScenarioLobbyScreen> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 7),
                 decoration: BoxDecoration(color: RadicalTheme.gold.withValues(alpha: .10), borderRadius: BorderRadius.circular(14), border: Border.all(color: RadicalTheme.gold.withValues(alpha: .25))),
-                child: Text('$_playerCount نفر', style: const TextStyle(color: RadicalTheme.gold, fontWeight: FontWeight.w900)),
+                child: Text('${faDigits(_playerCount)} نفر', style: const TextStyle(color: RadicalTheme.gold, fontWeight: FontWeight.w900)),
               ),
             ]),
             Slider(

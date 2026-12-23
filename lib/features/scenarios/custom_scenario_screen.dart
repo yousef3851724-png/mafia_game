@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 import 'package:flutter/material.dart';
 
 import 'custom_scenario_manager.dart';
@@ -102,7 +103,7 @@ class _CustomScenarioScreenState extends State<CustomScenarioScreen> {
               leading: const Icon(Icons.diamond, color: Colors.cyanAccent),
               title: const Text('هزینه ساخت'),
               subtitle: Text('۵۰ الماس • دوستانه فقط'),
-              trailing: Text('${DiamondManager.diamonds} 💎'),
+              trailing: Text('${faDigits(DiamondManager.diamonds)} 💎'),
             ),
           ),
           const SizedBox(height: 16),
@@ -123,7 +124,7 @@ class _CustomScenarioScreenState extends State<CustomScenarioScreen> {
                   for (int count = 6; count <= 20; count++)
                     DropdownMenuItem(
                       value: count,
-                      child: Text('$count نفر'),
+                      child: Text('${faDigits(count)} نفر'),
                     ),
                 ],
                 onChanged: (value) {
@@ -141,7 +142,7 @@ class _CustomScenarioScreenState extends State<CustomScenarioScreen> {
           for (int index = 0; index < _roles.length; index++)
             ListTile(
               dense: true,
-              leading: CircleAvatar(child: Text('${index + 1}')),
+              leading: CircleAvatar(child: Text('${faDigits(index + 1)}')),
               title: Text(_roles[index]),
               trailing: IconButton(
                 icon: const Icon(Icons.edit),

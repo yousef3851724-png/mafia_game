@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 
@@ -134,7 +135,7 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
                     style: TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
-                Text('${players.length} بازیکن'),
+                Text('${faDigits(players.length)} بازیکن'),
               ],
             ),
           ),
@@ -172,7 +173,7 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
                               right: 8,
                               child: CircleAvatar(
                                 radius: 13,
-                                child: Text('$voteCount'),
+                                child: Text('${faDigits(voteCount)}'),
                               ),
                             ),
                         ],

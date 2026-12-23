@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
@@ -42,7 +43,7 @@ class _PassAndPlayScreenState extends State<PassAndPlayScreen> {
               },
             ),
             const SizedBox(height: 24),
-            Text('تعداد بازیکن: $_playerCount',
+            Text('تعداد بازیکن: ${faDigits(_playerCount)}',
                 style: const TextStyle(fontSize: 16)),
             Slider(
               value: _playerCount.toDouble(),

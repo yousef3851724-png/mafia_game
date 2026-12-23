@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -110,7 +111,7 @@ class _ProfileScreenState extends ConsumerState<ProfileScreen> {
                     ],
                   ),
                   const SizedBox(height: 14),
-                  Align(alignment: Alignment.centerRight, child: Text('پیشرفت سطح • $_xp XP', style: const TextStyle(color: RadicalTheme.smoke, fontSize: 12))),
+                  Align(alignment: Alignment.centerRight, child: Text('پیشرفت سطح • ${faDigits(_xp)} XP', style: const TextStyle(color: RadicalTheme.smoke, fontSize: 12))),
                   const SizedBox(height: 7),
                   ClipRRect(borderRadius: BorderRadius.circular(8), child: LinearProgressIndicator(value: progress, minHeight: 8)),
                 ],

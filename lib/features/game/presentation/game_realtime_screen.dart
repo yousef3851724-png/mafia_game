@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 // lib/features/game/presentation/game_realtime_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -45,7 +46,7 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
       backgroundColor: RadicalTheme.ink,
       appBar: AppBar(
         backgroundColor: RadicalTheme.panel,
-        title: Text('${state.phase.title} — راند ${state.round}'),
+        title: Text('${state.phase.title} — راند ${faDigits(state.round)}'),
         actions: [
           if (state.secondsLeft > 0)
             Container(

@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -177,7 +178,7 @@ class _Header extends StatelessWidget {
             constraints: const BoxConstraints(minWidth: 54),
             padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 8),
             decoration: BoxDecoration(color: RadicalTheme.panel2, borderRadius: BorderRadius.circular(15), border: Border.all(color: RadicalTheme.gold.withValues(alpha: .28))),
-            child: Text('${game.alivePlayers.length}/${game.players.length}', textAlign: TextAlign.center, style: const TextStyle(color: RadicalTheme.goldBright, fontWeight: FontWeight.w900)),
+            child: Text('${faDigits(game.alivePlayers.length)}/${faDigits(game.players.length)}', textAlign: TextAlign.center, style: const TextStyle(color: RadicalTheme.goldBright, fontWeight: FontWeight.w900)),
           ),
         ],
       ),
@@ -213,7 +214,7 @@ class _PhaseBanner extends StatelessWidget {
               constraints: const BoxConstraints(minWidth: 48),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               decoration: BoxDecoration(color: accent.withValues(alpha: .09), borderRadius: BorderRadius.circular(10), border: Border.all(color: accent.withValues(alpha: .22))),
-              child: Text('${game.secondsLeft}s', textAlign: TextAlign.center, style: TextStyle(color: accent, fontWeight: FontWeight.w900)),
+              child: Text('${faDigits(game.secondsLeft)} ث', textAlign: TextAlign.center, style: TextStyle(color: accent, fontWeight: FontWeight.w900)),
             ),
           ],
         ],
@@ -319,7 +320,7 @@ class _Seat extends StatelessWidget {
                 const SizedBox(height: 2),
                 Wrap(spacing: 2, runSpacing: 2, alignment: WrapAlignment.center, children: badges),
               ],
-              Text(player.alive ? '#${player.seat}' : 'حذف شد', style: TextStyle(fontSize: 8, color: player.alive ? RadicalTheme.smoke : RadicalTheme.crimsonBright)),
+              Text(player.alive ? '#${faDigits(player.seat)}' : 'حذف شد', style: TextStyle(fontSize: 8, color: player.alive ? RadicalTheme.smoke : RadicalTheme.crimsonBright)),
             ],
           ),
         ),
@@ -354,7 +355,7 @@ class _ActionBar extends StatelessWidget {
       return _Panel(child: Column(children: [const Icon(Icons.emoji_events_rounded, color: RadicalTheme.goldBright, size: 34), const SizedBox(height: 6), Text('برنده: ${game.winner ?? 'نامشخص'}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w900))]));
     }
     if (!(game.user?.alive ?? false)) {
-      return _Panel(child: Row(children: [const Icon(Icons.visibility_rounded, color: RadicalTheme.smoke), const SizedBox(width: 9), const Expanded(child: Text('شما حذف شده‌اید؛ بازی را به‌عنوان ناظر دنبال کنید.', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: RadicalTheme.smoke, fontSize: 11))), Text('${game.secondsLeft}s', style: const TextStyle(color: RadicalTheme.gold, fontWeight: FontWeight.w900))]));
+      return _Panel(child: Row(children: [const Icon(Icons.visibility_rounded, color: RadicalTheme.smoke), const SizedBox(width: 9), const Expanded(child: Text('شما حذف شده‌اید؛ بازی را به‌عنوان ناظر دنبال کنید.', maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: RadicalTheme.smoke, fontSize: 11))), Text('${faDigits(game.secondsLeft)} ث', style: const TextStyle(color: RadicalTheme.gold, fontWeight: FontWeight.w900))]));
     }
     if (game.phase == GamePhase.night) {
       final action = switch (game.availableAction) {
@@ -389,12 +390,12 @@ class _BottomAction extends StatelessWidget {
             final action = FilledButton.icon(onPressed: enabled ? onPressed : null, icon: Icon(icon, size: 18), label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis));
             if (compact) {
               return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                Row(children: [Container(width: 42, height: 42, decoration: BoxDecoration(color: RadicalTheme.gold.withValues(alpha: .10), borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: RadicalTheme.goldBright)), const SizedBox(width: 9), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: RadicalTheme.smoke, fontSize: 10)), const SizedBox(height: 2), Text('$timer ثانیه', style: const TextStyle(color: RadicalTheme.gold, fontWeight: FontWeight.w900))]))]),
+                Row(children: [Container(width: 42, height: 42, decoration: BoxDecoration(color: RadicalTheme.gold.withValues(alpha: .10), borderRadius: BorderRadius.circular(13)), child: Icon(icon, color: RadicalTheme.goldBright)), const SizedBox(width: 9), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: RadicalTheme.smoke, fontSize: 10)), const SizedBox(height: 2), Text('${faDigits(timer)} ثانیه', style: const TextStyle(color: RadicalTheme.gold, fontWeight: FontWeight.w900))]))]),
                 const SizedBox(height: 9),
                 SizedBox(height: 44, child: action),
               ]);
             }
-            return Row(children: [Container(width: 46, height: 46, decoration: BoxDecoration(color: RadicalTheme.gold.withValues(alpha: .10), borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: RadicalTheme.goldBright)), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: RadicalTheme.smoke, fontSize: 10)), const SizedBox(height: 2), Text('$timer ثانیه', style: const TextStyle(color: RadicalTheme.gold, fontWeight: FontWeight.w900))])), action]);
+            return Row(children: [Container(width: 46, height: 46, decoration: BoxDecoration(color: RadicalTheme.gold.withValues(alpha: .10), borderRadius: BorderRadius.circular(14)), child: Icon(icon, color: RadicalTheme.goldBright)), const SizedBox(width: 10), Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: RadicalTheme.smoke, fontSize: 10)), const SizedBox(height: 2), Text('${faDigits(timer)} ثانیه', style: const TextStyle(color: RadicalTheme.gold, fontWeight: FontWeight.w900))])), action]);
           },
         ),
       );

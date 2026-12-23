@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
@@ -140,7 +141,7 @@ class RadicalGameScreen extends StatelessWidget {
       ),
       const SizedBox(height: 4),
       Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 15, height: 15, decoration: BoxDecoration(shape: BoxShape.circle, color: RadicalTheme.panel2, border: Border.all(color: accent.withValues(alpha: .45))), child: Center(child: Text('$number', style: TextStyle(fontSize: 8, color: accent, fontWeight: FontWeight.w900)))),
+        Container(width: 15, height: 15, decoration: BoxDecoration(shape: BoxShape.circle, color: RadicalTheme.panel2, border: Border.all(color: accent.withValues(alpha: .45))), child: Center(child: Text('${faDigits(number)}', style: TextStyle(fontSize: 8, color: accent, fontWeight: FontWeight.w900)))),
         const SizedBox(width: 4),
         Text(name, style: TextStyle(fontSize: 9, fontWeight: user ? FontWeight.w900 : FontWeight.w600, color: user ? RadicalTheme.goldBright : Colors.white)),
       ]),
@@ -179,7 +180,7 @@ class RadicalGameScreen extends StatelessWidget {
         const Icon(Icons.lock_outline_rounded, size: 16, color: RadicalTheme.smoke),
         const SizedBox(width: 7),
         const Expanded(child: Text('با شروع بازی، نقش‌ها قفل می‌شوند و موتور بازی کنترل فازها را به‌عهده می‌گیرد.', style: TextStyle(color: RadicalTheme.smoke, fontSize: 10))),
-        Text('$playerCount/20', style: const TextStyle(color: RadicalTheme.gold, fontWeight: FontWeight.w900, fontSize: 11)),
+        Text('${faDigits(playerCount)}/۲۰', style: const TextStyle(color: RadicalTheme.gold, fontWeight: FontWeight.w900, fontSize: 11)),
       ]),
       const SizedBox(height: 10),
       SizedBox(width: double.infinity, child: FilledButton.icon(

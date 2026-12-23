@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
@@ -134,7 +135,7 @@ class _LuckyWheelScreenState extends ConsumerState<LuckyWheelScreen>
         title: Text(prize == 500 ? 'شانس طلایی! 🎉' : 'تبریک! 🎉',
             textAlign: TextAlign.center,
             style: const TextStyle(color: _goldBright)),
-        content: Text('$prize سکه برنده شدی',
+        content: Text('${faDigits(prize)} سکه برنده شدی',
             textAlign: TextAlign.center,
             style: const TextStyle(color: Colors.white, fontSize: 20)),
         actionsAlignment: MainAxisAlignment.center,
@@ -274,7 +275,7 @@ class _LuckyWheelScreenState extends ConsumerState<LuckyWheelScreen>
                 ),
                 if (!canSpin && !_spinning) ...[
                   const SizedBox(height: 10),
-                  Text('چرخش بعدی: ${_fmt(_remaining)}',
+                  Text('چرخش بعدی: ${faDigits(_fmt(_remaining))}',
                       style: const TextStyle(color: Colors.white38)),
                 ],
               ],

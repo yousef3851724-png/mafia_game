@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../../core/theme/radical_theme.dart';
@@ -90,7 +91,7 @@ class FrameUpgradeScreen extends ConsumerWidget {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: RadicalTheme.gold,
                   ),
-                  child: Text('${upgrade['cost']}💎'),
+                  child: Text('${faDigits(upgrade['cost'])}💎'),
                 )
               else
                 Container(

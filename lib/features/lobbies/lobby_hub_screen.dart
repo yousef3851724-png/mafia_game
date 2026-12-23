@@ -1,3 +1,4 @@
+import 'package:mafia_radical/core/utils/fa_digits.dart';
 import '../../widgets/animated_sticker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -366,7 +367,7 @@ class _LobbyHubScreenState extends ConsumerState<LobbyHubScreen> {
             const SizedBox(height: 8),
             Align(
               alignment: Alignment.centerRight,
-              child: Text('ظرفیت: $count نفر', style: const TextStyle(fontWeight: FontWeight.w800)),
+              child: Text('ظرفیت: ${faDigits(count)} نفر', style: const TextStyle(fontWeight: FontWeight.w800)),
             ),
             Slider(
               value: count.toDouble(),
@@ -611,7 +612,7 @@ class _LobbyHubScreenState extends ConsumerState<LobbyHubScreen> {
     return ListTile(
       leading: Icon(item.vip ? Icons.workspace_premium_rounded : Icons.shopping_bag_rounded, color: currency.primary),
       title: Text(item.name),
-      trailing: Text('${item.price} ${currency.emoji}', style: TextStyle(color: currency.primary, fontWeight: FontWeight.w900)),
+      trailing: Text('${faDigits(item.price)} ${currency.emoji}', style: TextStyle(color: currency.primary, fontWeight: FontWeight.w900)),
     );
   }
 
