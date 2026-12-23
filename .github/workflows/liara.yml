@@ -68,6 +68,12 @@ jobs:
           http_proxy: http://proxy.liara.ir:6666
           https_proxy: http://proxy.liara.ir:6666
         run: |
+          # GitHub secrets may contain pasted line breaks; strip whitespace without printing the token.
+          LIARA_TOKEN="$(printf '%s' "$LIARA_TOKEN" | tr -d '[:space:]')"
+          if [ -z "$LIARA_TOKEN" ]; then
+            echo "::error::LIARA_API_TOKEN is empty after whitespace normalization."
+            exit 1
+          fi
           liara deploy \
             --app="mafia-radical-api" \
             --port=3000 \
