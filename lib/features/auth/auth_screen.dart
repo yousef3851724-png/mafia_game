@@ -122,7 +122,7 @@ class _AuthScreenState extends State<AuthScreen> {
               onFieldSubmitted: (_) { if (!_register) _submit(); },
               decoration: InputDecoration(labelText: 'گذرواژه', prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(onPressed: () => setState(() => _hidePassword = !_hidePassword), icon: Icon(_hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined))),
-              validator: (v) => (v?.length ?? 0) < 6 ? 'گذرواژه باید حداقل ۶ نویسه باشد.' : null,
+              validator: (v) => (v?.length ?? 0) < 10 ? 'گذرواژه باید حداقل ۱۰ نویسه باشد.' : null,
             ),
             if (_register) ...[
               const SizedBox(height: 14),

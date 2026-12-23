@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 
 import '../../../core/theme/radical_theme.dart';
 import '../domain/lobby_realtime_state.dart';
@@ -22,16 +25,58 @@ class LobbyRealtimeScreen extends ConsumerStatefulWidget {
   ConsumerState<LobbyRealtimeScreen> createState() => _LobbyRealtimeScreenState();
 }
 
+const _apiBase = String.fromEnvironment('API_BASE_URL', defaultValue: String.fromEnvironment('MAFIA_API_BASE_URL', defaultValue: 'https://api.yh-avid.ir'));
+
 class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
+  String? _token;
+  String? _playerId;
+  bool _starting = false;
+
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(lobbyRealtimeProvider.notifier).join(
-            roomId: widget.roomId,
-            playerId: widget.playerId,
-          );
-    });
+    _connect();
+  }
+
+  Future<void> _connect() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('mafia_radical_access_token');
+    final playerId = prefs.getString('mafia_radical_player_id');
+    if (!mounted) return;
+    if (token == null || token.isEmpty || playerId == null || playerId.isEmpty) {
+      setState(() {});
+      return;
+    }
+    _token = token;
+    _playerId = playerId;
+    await ref.read(lobbyRealtimeProvider.notifier).join(
+      roomId: widget.roomId,
+      playerId: playerId,
+      token: token,
+    );
+  }
+
+  Future<void> _startOnlineGame() async {
+    if (_starting || _token == null) return;
+    setState(() => _starting = true);
+    try {
+      final response = await http.post(
+        Uri.parse('$_apiBase/api/v1/rooms/${Uri.encodeComponent(widget.roomId)}/start'),
+        headers: {'Authorization': 'Bearer $_token', 'Content-Type': 'application/json'},
+        body: jsonEncode(const <String, dynamic>{}),
+      ).timeout(const Duration(seconds: 15));
+      final body = jsonDecode(response.body);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final error = body is Map ? body['error'] : null;
+        throw Exception(error is Map ? error['message'] : 'شروع بازی ناموفق بود.');
+      }
+      if (!mounted) return;
+      context.go("/game/${widget.roomId}");
+    } catch (e) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+    } finally {
+      if (mounted) setState(() => _starting = false);
+    }
   }
 
   @override
@@ -93,10 +138,7 @@ class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
           _BottomBar(
             state: state,
             onReady: () => controller.toggleReady(),
-            onStart: () {
-              controller.startGame();
-              context.go("/game/${widget.roomId}");
-            },
+            onStart: _starting || _token == null ? null : _startOnlineGame,
             onLeave: () {
               controller.leave();
               Navigator.of(context).maybePop();
@@ -249,7 +291,7 @@ class _BottomBar extends StatelessWidget {
 
   final LobbyRealtimeState state;
   final VoidCallback onReady;
-  final VoidCallback onStart;
+  final VoidCallback? onStart;
   final VoidCallback onLeave;
 
   @override

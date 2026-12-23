@@ -100,7 +100,7 @@ class LobbyRealtimeState extends Equatable {
   bool get isHost => me?.isHost ?? false;
   bool get amReady => me?.ready ?? false;
   int get readyCount => players.where((p) => p.ready).length;
-  bool get allReady => players.isNotEmpty && readyCount == players.length;
+  bool get allReady => players.isNotEmpty && players.every((player) => player.ready || player.isHost);
 
   @override
   List<Object?> get props =>
