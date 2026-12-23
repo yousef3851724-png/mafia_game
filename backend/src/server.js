@@ -57,7 +57,7 @@ function publicPlayer(row) {
 }
 async function getPlayer(playerId) {
   const result = await pool.query(
-    'SELECT id, username, referral_code, level, xp, coins, diamonds, games_played, games_won, avatar_id, frame_id FROM players WHERE id = $1',
+    'SELECT id, username, referral_code, level, xp, coins, diamonds, games_played, games_won, avatar_id, frame_id, is_guest FROM players WHERE id = $1',
     [playerId]
   );
   return result.rows[0] || null;
@@ -71,6 +71,7 @@ async function appendEvent(client, roomId, actorId, eventType, payload = {}) {
 
 
 app.post('/api/v1/ai/assistant', auth, aiLimiter, async (req, res) => {
+  if (req.auth.isGuest) return fail(res, 403, 'GUEST_FEATURE_RESTRICTED', 'دستیار هوش مصنوعی برای حساب مهمان فعال نیست.');
   if (!openai) {
     return fail(res, 503, 'AI_NOT_CONFIGURED', 'سرویس هوش مصنوعی هنوز در سرور پیکربندی نشده است.');
   }
