@@ -13,7 +13,7 @@ import '../../core/providers/app_providers.dart';
 import '../../core/providers/player_profile.dart';
 import '../../core/theme/radical_theme.dart';
 import '../../core/widgets/radical_avatar_frame.dart';
-import '../../features/lobbies/lobby_hub_screen.dart';
+import '../../features/lobbies/online_lobby_hub_screen.dart';
 import '../../features/profile/profile_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -34,7 +34,7 @@ class HomeScreen extends ConsumerWidget {
             child: switch (activeTab) {
               RadicalHomeTab.home => _HomeTabBody(wallet: wallet),
               RadicalHomeTab.lobby =>
-                const LobbyHubScreen(ownerId: 'local_creator'),
+                const OnlineLobbyHubScreen(),
               RadicalHomeTab.shop => const StoreHubScreen(),
               RadicalHomeTab.profile => const ProfileScreen(),
             },
