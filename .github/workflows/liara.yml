@@ -74,7 +74,10 @@ jobs:
             echo "::error::LIARA_API_TOKEN is empty after whitespace normalization."
             exit 1
           fi
+          # Explicitly deploy from backend/ so Liara uses backend/package.json and backend/liara.json.
           liara deploy \
+            --path="backend" \
+            --liara-json="liara.json" \
             --app="mafia-radical-api" \
             --port=3000 \
             --api-token="$LIARA_TOKEN" \
