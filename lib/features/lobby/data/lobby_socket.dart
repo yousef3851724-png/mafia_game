@@ -49,7 +49,7 @@ class LobbySocket {
     }
 
     try {
-      final uri = Uri.parse('$url?roomId=$roomId&playerId=$playerId${token != null ? "&token=$token" : ""}');
+      final uri = Uri.parse(url).replace(queryParameters: {'roomCode': roomId.trim().toUpperCase(), if (token != null && token.isNotEmpty) 'token': token});
       _channel = WebSocketChannel.connect(uri);
       await _channel!.ready;
 
@@ -104,7 +104,9 @@ class LobbySocket {
           _playersCtrl.add(list);
           break;
         case 'error':
-          _errorCtrl.add(data['message'] as String? ?? 'خطای ناشناخته');
+          _errorCtrl.add(data['message'] as String? ?? data['code'] as String? ?? 'خطای ناشناخته');
+          break;
+        case 'chat':
           break;
         default:
           // نادیده گرفتن پیام‌های ناشناخته
@@ -127,7 +129,7 @@ class LobbySocket {
     }
   }
 
-  void setReady(bool ready) => _send({'type': 'ready', 'value': ready});
+  void setReady(bool ready) => _send({'type': 'ready', 'ready': ready});
   void kick(String playerId) => _send({'type': 'kick', 'playerId': playerId});
   void startGame() => _send({'type': 'start'});
   void sendChat(String text) => _send({'type': 'chat', 'text': text});
