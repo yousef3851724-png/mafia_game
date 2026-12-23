@@ -345,12 +345,16 @@ function broadcast(roomId, data) {
 }
 async function lobbySnapshot(roomId) {
   const result = await pool.query(
-    `SELECT p.id, p.username, rp.seat, rp.is_ready
+    `SELECT p.id, p.username, rp.seat, rp.is_ready, (r.owner_id = p.id) AS is_host
      FROM room_players rp JOIN players p ON p.id = rp.player_id
+     JOIN game_rooms r ON r.id = rp.room_id
      WHERE rp.room_id = $1 ORDER BY rp.seat`,
     [roomId]
   );
-  return result.rows.map(row => ({ id: row.id, username: row.username, seat: row.seat, ready: row.is_ready }));
+  return result.rows.map(row => ({
+    id: row.id, name: row.username, username: row.username,
+    seat: row.seat, ready: row.is_ready, isHost: row.is_host
+  }));
 }
 
 server.on('upgrade', async (request, socket, head) => {
