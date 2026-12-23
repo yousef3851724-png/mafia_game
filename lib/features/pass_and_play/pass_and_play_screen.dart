@@ -18,6 +18,8 @@ class _PassAndPlayScreenState extends State<PassAndPlayScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final scenario = ScenarioCatalog.byId(_scenarioId);
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('بازی گروهی (یک گوشی)'),
@@ -39,7 +41,13 @@ class _PassAndPlayScreenState extends State<PassAndPlayScreen> {
                       ))
                   .toList(),
               onChanged: (v) {
-                if (v != null) setState(() => _scenarioId = v);
+                if (v == null) return;
+                final next = ScenarioCatalog.byId(v);
+                setState(() {
+                  _scenarioId = v;
+                  _playerCount = _playerCount
+                      .clamp(next.minPlayers, next.maxPlayers);
+                });
               },
             ),
             const SizedBox(height: 24),
@@ -47,10 +55,10 @@ class _PassAndPlayScreenState extends State<PassAndPlayScreen> {
                 style: const TextStyle(fontSize: 16)),
             Slider(
               value: _playerCount.toDouble(),
-              min: 5,
-              max: 15,
-              divisions: 10,
-              label: '$_playerCount',
+              min: scenario.minPlayers.toDouble(),
+              max: scenario.maxPlayers.toDouble(),
+              divisions: scenario.maxPlayers - scenario.minPlayers,
+              label: faDigits(_playerCount),
               onChanged: (v) => setState(() => _playerCount = v.round()),
             ),
             const Spacer(),
