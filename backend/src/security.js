@@ -4,7 +4,7 @@ const jwt = require('jsonwebtoken');
 
 function signAccessToken(player, config) {
   return jwt.sign(
-    { sub: player.id, username: player.username },
+    { sub: player.id, username: player.username, isGuest: player.is_guest === true },
     config.JWT_SECRET,
     { expiresIn: config.JWT_EXPIRES_IN, issuer: 'mafia-radical-api', audience: 'mafia-radical-app' }
   );
@@ -26,6 +26,7 @@ function requireAuth(config, pool) {
     if (!match) return res.status(401).json({ error: { code: 'UNAUTHENTICATED', message: 'ورود به حساب لازم است.' } });
     try {
       req.auth = verifyAccessToken(match[1], config);
+      req.auth.isGuest = req.auth.isGuest === true;
     } catch (_) {
       return res.status(401).json({ error: { code: 'INVALID_TOKEN', message: 'نشست معتبر نیست؛ دوباره وارد شوید.' } });
     }
