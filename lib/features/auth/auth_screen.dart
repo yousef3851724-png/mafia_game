@@ -57,6 +57,39 @@ class _AuthScreenState extends State<AuthScreen> {
     } finally { if (mounted) setState(() => _busy = false); }
   }
 
+  Future<void> _continueAsGuest() async {
+    FocusScope.of(context).unfocus();
+    if (_apiBase.trim().isEmpty) {
+      setState(() => _error = 'آدرس سرور تنظیم نشده است؛ اتصال سرور را بررسی کنید.');
+      return;
+    }
+    setState(() { _busy = true; _error = null; });
+    try {
+      final response = await http.post(
+        Uri.parse('$_apiBase/api/v1/auth/guest'),
+        headers: const {'Content-Type': 'application/json'},
+      ).timeout(const Duration(seconds: 15));
+      final data = jsonDecode(response.body);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        final message = data is Map && data['error'] is Map ? data['error']['message']?.toString() : null;
+        throw Exception(message ?? 'ورود مهمان ناموفق بود (HTTP ${response.statusCode}).');
+      }
+      if (data is! Map || data['token'] is! String || data['player'] is! Map) {
+        throw Exception('پاسخ ورود مهمان از سرور معتبر نیست.');
+      }
+      final player = data['player'] as Map;
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('mafia_radical_access_token', data['token'] as String);
+      if (player['id'] != null) await prefs.setString('mafia_radical_player_id', player['id'].toString());
+      await prefs.setBool('mafia_radical_is_guest', true);
+      if (mounted) context.go(RadicalRoutes.home);
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     body: Container(
@@ -102,7 +135,13 @@ class _AuthScreenState extends State<AuthScreen> {
             const SizedBox(height: 20),
             FilledButton(onPressed: _busy ? null : _submit, child: _busy ? const CircularProgressIndicator() : Text(_register ? 'ساخت حساب' : 'ورود امن')),
             const SizedBox(height: 12),
-            Text('اعتبارسنجی واقعی از طریق سرور انجام می‌شود؛ ورود نمایشی فعال نیست.', textAlign: TextAlign.center, style: RadicalTheme.textTheme.bodySmall?.copyWith(color: RadicalTheme.smoke)),
+            OutlinedButton.icon(
+              onPressed: _busy ? null : _continueAsGuest,
+              icon: const Icon(Icons.person_outline),
+              label: const Text('ورود به‌صورت مهمان و آزمایشی'),
+            ),
+            const SizedBox(height: 8),
+            Text('حساب مهمان به سرور متصل است؛ خرید و پرداخت برای آن غیرفعال است.', textAlign: TextAlign.center, style: RadicalTheme.textTheme.bodySmall?.copyWith(color: RadicalTheme.smoke)),
           ]),
         )),
       ))),

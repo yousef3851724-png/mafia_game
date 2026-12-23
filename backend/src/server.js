@@ -52,12 +52,12 @@ function publicPlayer(row) {
     id: row.id, username: row.username, referralCode: row.referral_code,
     level: row.level, xp: row.xp, coins: row.coins, diamonds: row.diamonds,
     gamesPlayed: row.games_played, gamesWon: row.games_won,
-    avatarId: row.avatar_id, frameId: row.frame_id
+    avatarId: row.avatar_id, frameId: row.frame_id, isGuest: row.is_guest === true
   };
 }
 async function getPlayer(playerId) {
   const result = await pool.query(
-    'SELECT id, username, referral_code, level, xp, coins, diamonds, games_played, games_won, avatar_id, frame_id FROM players WHERE id = $1',
+    'SELECT id, username, referral_code, level, xp, coins, diamonds, games_played, games_won, avatar_id, frame_id, is_guest FROM players WHERE id = $1',
     [playerId]
   );
   return result.rows[0] || null;
@@ -71,6 +71,7 @@ async function appendEvent(client, roomId, actorId, eventType, payload = {}) {
 
 
 app.post('/api/v1/ai/assistant', auth, aiLimiter, async (req, res) => {
+  if (req.auth.isGuest) return fail(res, 403, 'GUEST_FEATURE_RESTRICTED', 'دستیار هوش مصنوعی برای حساب مهمان فعال نیست.');
   if (!openai) {
     return fail(res, 503, 'AI_NOT_CONFIGURED', 'سرویس هوش مصنوعی هنوز در سرور پیکربندی نشده است.');
   }
@@ -162,6 +163,23 @@ app.post('/api/v1/auth/login', authLimiter, async (req, res, next) => {
     }
     const player = await getPlayer(row.id);
     return res.json({ token: signAccessToken(player, config), player: publicPlayer(player) });
+  } catch (error) { next(error); }
+});
+
+app.post('/api/v1/auth/guest', authLimiter, async (_req, res, next) => {
+  try {
+    const id = crypto.randomUUID();
+    const username = 'guest_' + crypto.randomBytes(6).toString('hex');
+    const referralCode = 'G-' + crypto.randomBytes(5).toString('hex').toUpperCase();
+    const passwordHash = await argon2.hash(crypto.randomBytes(32).toString('hex'), { type: argon2.argon2id });
+    const inserted = await pool.query(
+      `INSERT INTO players(id, username, username_normalized, password_hash, referral_code, coins, diamonds, is_guest)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
+       RETURNING id, username, referral_code, level, xp, coins, diamonds, games_played, games_won, avatar_id, frame_id, is_guest`,
+      [id, username, username.toLocaleLowerCase(), passwordHash, referralCode, INITIAL_PLAYER_WALLET.coins, INITIAL_PLAYER_WALLET.diamonds]
+    );
+    const player = inserted.rows[0];
+    return res.status(201).json({ token: signAccessToken(player, config), player: publicPlayer(player) });
   } catch (error) { next(error); }
 });
 

@@ -26,6 +26,7 @@ function createPaymentsRouter({ pool, auth, config }) {
 
   router.post('/create', auth, async (req, res, next) => {
     try {
+      if (req.auth.isGuest) return res.status(403).json({ error: 'guest_account_restricted' });
       const { packageId } = z.object({ packageId: z.string() }).parse(req.body);
       const pkg = PACKAGES[packageId];
       if (!pkg) return res.status(400).json({ error: 'invalid_package' });
