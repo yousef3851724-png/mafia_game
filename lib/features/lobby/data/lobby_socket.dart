@@ -70,8 +70,6 @@ class LobbySocket {
         },
       );
 
-      // پیام خوش‌آمد
-      _send({'type': 'join', 'roomId': roomId, 'playerId': playerId});
     } catch (e) {
       _errorCtrl.add(e.toString());
       _statusCtrl.add(LobbyConnectionStatus.error);
