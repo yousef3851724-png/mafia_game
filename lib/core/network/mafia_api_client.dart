@@ -102,6 +102,17 @@ class MafiaApiClient {
       _request('POST', '/api/v1/rooms/${Uri.encodeComponent(code.trim().toUpperCase())}/start',
           authenticated: true, body: const <String, dynamic>{});
 
+  Future<Map<String, dynamic>> act(String code,
+          {required String phase, required int round, String? targetId}) =>
+      _request('POST', '/api/v1/rooms/${Uri.encodeComponent(code)}/action',
+          authenticated: true,
+          body: {'phase': phase, 'round': round, 'targetId': targetId});
+
+  Future<Map<String, dynamic>> advance(String code,
+          {required String phase, required int round}) =>
+      _request('POST', '/api/v1/rooms/${Uri.encodeComponent(code)}/advance',
+          authenticated: true, body: {'phase': phase, 'round': round});
+
   Future<Map<String, dynamic>> roomState(String code) =>
       _request('GET', '/api/v1/rooms/${Uri.encodeComponent(code.trim().toUpperCase())}/state',
           authenticated: true);

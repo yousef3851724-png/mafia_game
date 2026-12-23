@@ -14,6 +14,7 @@ import '../../core/providers/player_profile.dart';
 import '../../core/theme/radical_theme.dart';
 import '../../core/widgets/radical_avatar_frame.dart';
 import '../../features/lobbies/lobby_hub_screen.dart';
+import '../../features/online/online_screen.dart';
 import '../../features/profile/profile_screen.dart';
 
 class HomeScreen extends ConsumerWidget {
@@ -243,6 +244,13 @@ class _HomeTabBody extends ConsumerWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
+                            _MainPlayButton(
+                              label: 'بازی آنلاین',
+                              onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute(
+                                      builder: (_) => const OnlineScreen())),
+                            ),
+                            const SizedBox(height: 8),
                             _MainPlayButton(
                               label: 'بازی دوستانه',
                               onTap: () =>

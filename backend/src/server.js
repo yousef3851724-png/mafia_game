@@ -13,7 +13,8 @@ const { WebSocketServer, WebSocket } = require('ws');
 const { loadConfig } = require('./config');
 const { createDatabase, withTransaction } = require('./db');
 const { signAccessToken, verifyAccessToken, requireAuth } = require('./security');
-const { assignRoles, getWinner } = require('./game-rules');
+const { assignRoles } = require('./game-rules');
+const { applyAction, resolvePhase, viewFor } = require('./game-engine');
 const { createModerationRouter } = require('./moderation');
 const { createPaymentsRouter } = require('./payments');
 const { INITIAL_PLAYER_WALLET } = require('./wallet');
@@ -283,6 +284,7 @@ app.post('/api/v1/rooms/:code/start', auth, async (req, res, next) => {
       await appendEvent(client, room.id, req.auth.sub, 'game_started', { playerCount: members.rowCount, round: 1 });
       return { roomId: room.id, code: room.code, state };
     });
+    if (!result.error) broadcast(result.roomId, { type: 'refresh' });
     if (result.error === 'ROOM_UNAVAILABLE') return fail(res, 404, result.error, 'اتاق در دسترس نیست.');
     if (result.error === 'OWNER_ONLY') return fail(res, 403, result.error, 'فقط سازنده اتاق می‌تواند بازی را آغاز کند.');
     if (result.error === 'NOT_ENOUGH_PLAYERS') return fail(res, 409, result.error, 'برای شروع حداقل ۴ بازیکن لازم است.');
@@ -296,21 +298,96 @@ app.get('/api/v1/rooms/:code/state', auth, async (req, res, next) => {
   try {
     const code = roomCodeSchema.safeParse(req.params.code);
     if (!code.success) return fail(res, 400, 'VALIDATION_ERROR', 'کد اتاق معتبر نیست.');
-    const roomResult = await pool.query('SELECT id, status, game_state, version FROM game_rooms WHERE code = $1', [code.data]);
+    const roomResult = await pool.query('SELECT id, owner_id, status, game_state, version FROM game_rooms WHERE code = $1', [code.data]);
     const room = roomResult.rows[0];
     if (!room) return fail(res, 404, 'ROOM_NOT_FOUND', 'اتاق پیدا نشد.');
-    const member = await pool.query('SELECT 1 FROM room_players WHERE room_id = $1 AND player_id = $2', [room.id, req.auth.sub]);
-    if (!member.rowCount) return fail(res, 403, 'NOT_IN_ROOM', 'عضو این اتاق نیستید.');
-    const state = room.game_state || {};
-    const ownRole = Array.isArray(state.roles) ? state.roles.find(item => item.playerId === req.auth.sub)?.role : null;
+    const players = await lobbySnapshot(room.id);
+    if (!players.some(player => player.id === req.auth.sub)) return fail(res, 403, 'NOT_IN_ROOM', 'عضو این اتاق نیستید.');
     res.json({
       room: { code: code.data, status: room.status, version: room.version },
-      game: room.status === 'in_game' || room.status === 'finished' ? {
-        phase: state.phase, round: state.round, alivePlayerIds: state.alivePlayerIds,
-        ownRole, winner: state.winner || null
-      } : null
+      you: req.auth.sub,
+      isOwner: room.owner_id === req.auth.sub,
+      players,
+      game: room.status === 'in_game' || room.status === 'finished'
+        ? viewFor(room.game_state, req.auth.sub, players) : null
     });
   } catch (error) { next(error); }
+});
+
+const GAME_ERRORS = {
+  ROOM_UNAVAILABLE: [404, 'بازی فعالی در این اتاق نیست.'],
+  NOT_IN_ROOM: [403, 'عضو این اتاق نیستید.'],
+  OWNER_ONLY: [403, 'فقط سازنده اتاق می‌تواند مرحله را ببندد.'],
+  PLAYER_DEAD: [409, 'شما از بازی حذف شده‌اید.'],
+  NO_NIGHT_ACTION: [409, 'نقش شما در شب کاری انجام نمی‌دهد.'],
+  ALREADY_ACTED: [409, 'انتخاب شما قبلاً ثبت شده است.'],
+  INVALID_TARGET: [400, 'این بازیکن را نمی‌توان انتخاب کرد.'],
+  STALE_PHASE: [409, 'مرحله عوض شده است.'],
+  GAME_OVER: [409, 'بازی تمام شده است.']
+};
+
+// Runs one game step under a row lock so simultaneous actions cannot overwrite each other.
+async function stepGame(req, res, next, step) {
+  try {
+    const code = roomCodeSchema.safeParse(req.params.code);
+    if (!code.success) return fail(res, 400, 'VALIDATION_ERROR', 'کد اتاق معتبر نیست.');
+    const result = await withTransaction(pool, async client => {
+      const found = await client.query('SELECT * FROM game_rooms WHERE code = $1 FOR UPDATE', [code.data]);
+      const room = found.rows[0];
+      if (!room || room.status !== 'in_game') return { error: 'ROOM_UNAVAILABLE' };
+      const member = await client.query('SELECT 1 FROM room_players WHERE room_id = $1 AND player_id = $2', [room.id, req.auth.sub]);
+      if (!member.rowCount) return { error: 'NOT_IN_ROOM' };
+      const before = room.game_state;
+      const outcome = step(room, before);
+      if (outcome.error) return outcome;
+      const state = outcome.state;
+      const status = state.phase === 'finished' ? 'finished' : 'in_game';
+      await client.query(
+        'UPDATE game_rooms SET status = $2, game_state = $3::jsonb, version = version + 1, updated_at = NOW() WHERE id = $1',
+        [room.id, status, JSON.stringify(state)]
+      );
+      const phaseChanged = state.phase !== before.phase;
+      if (phaseChanged) await appendEvent(client, room.id, req.auth.sub, 'phase_changed', { phase: state.phase, round: state.round });
+      if (status === 'finished') {
+        const winners = state.roles.filter(item => (item.role === 'mafia') === (state.winner === 'mafia')).map(item => item.playerId);
+        await client.query(
+          'UPDATE players SET games_played = games_played + 1, games_won = games_won + (id = ANY($2::uuid[]))::int WHERE id = ANY($1::uuid[])',
+          [state.roles.map(item => item.playerId), winners]
+        );
+      }
+      return { roomId: room.id, phaseChanged };
+    });
+    if (result.error) {
+      const [status, message] = GAME_ERRORS[result.error];
+      return fail(res, status, result.error, message);
+    }
+    // Broadcast only on phase changes to keep request volume under the rate limit.
+    if (result.phaseChanged) broadcast(result.roomId, { type: 'refresh' });
+    res.json({ ok: true });
+  } catch (error) { next(error); }
+}
+
+const randomInt = max => crypto.randomInt(0, max);
+const phaseSchema = z.object({ phase: z.enum(['night', 'day']), round: z.number().int().min(1) });
+
+app.post('/api/v1/rooms/:code/action', auth, (req, res, next) => {
+  const input = phaseSchema.extend({ targetId: z.string().uuid().nullable() }).safeParse(req.body);
+  if (!input.success) return fail(res, 400, 'VALIDATION_ERROR', 'درخواست معتبر نیست.');
+  return stepGame(req, res, next, (_room, state) => {
+    if (state.phase !== input.data.phase || state.round !== input.data.round) return { error: 'STALE_PHASE' };
+    return applyAction(state, req.auth.sub, input.data.targetId, randomInt);
+  });
+});
+
+// Lets the host close a phase when someone has disconnected or is not acting.
+app.post('/api/v1/rooms/:code/advance', auth, (req, res, next) => {
+  const input = phaseSchema.safeParse(req.body);
+  if (!input.success) return fail(res, 400, 'VALIDATION_ERROR', 'درخواست معتبر نیست.');
+  return stepGame(req, res, next, (room, state) => {
+    if (room.owner_id !== req.auth.sub) return { error: 'OWNER_ONLY' };
+    if (state.phase !== input.data.phase || state.round !== input.data.round) return { error: 'STALE_PHASE' };
+    return { state: resolvePhase(state, randomInt) };
+  });
 });
 
 const server = http.createServer(app);
@@ -364,10 +441,6 @@ server.on('upgrade', async (request, socket, head) => {
 });
 
 wss.on('connection', async ws => {
-  if (!socketsByRoom.has(ws.roomId)) socketsByRoom.set(ws.roomId, new Set());
-  socketsByRoom.get(ws.roomId).add(ws);
-  try { send(ws, { type: 'players', players: await lobbySnapshot(ws.roomId) }); }
-  catch (_) { send(ws, { type: 'error', code: 'SERVER_ERROR' }); }
   ws.on('message', async raw => {
     let message;
     try { message = JSON.parse(raw.toString()); }
@@ -407,6 +480,11 @@ wss.on('connection', async ws => {
       if (!roomSockets.size) socketsByRoom.delete(ws.roomId);
     }
   });
+  if (!socketsByRoom.has(ws.roomId)) socketsByRoom.set(ws.roomId, new Set());
+  socketsByRoom.get(ws.roomId).add(ws);
+  // Everyone gets the new list, so existing players see who joined.
+  try { broadcast(ws.roomId, { type: 'players', players: await lobbySnapshot(ws.roomId) }); }
+  catch (_) { send(ws, { type: 'error', code: 'SERVER_ERROR' }); }
 });
 
 

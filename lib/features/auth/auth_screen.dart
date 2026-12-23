@@ -80,7 +80,7 @@ class _AuthScreenState extends State<AuthScreen> {
             TextFormField(
               controller: _username, textInputAction: TextInputAction.next,
               decoration: const InputDecoration(labelText: 'نام کاربری', prefixIcon: Icon(Icons.person_outline)),
-              validator: (v) => (v?.trim().length ?? 0) < 3 || (v?.trim().length ?? 0) > 20 ? 'نام کاربری باید ۳ تا ۲۰ نویسه باشد.' : null,
+              validator: (v) => (v?.trim().length ?? 0) < 3 || (v?.trim().length ?? 0) > 24 ? 'نام کاربری باید ۳ تا ۲۴ نویسه باشد.' : null,
             ),
             const SizedBox(height: 14),
             TextFormField(
@@ -89,7 +89,7 @@ class _AuthScreenState extends State<AuthScreen> {
               onFieldSubmitted: (_) { if (!_register) _submit(); },
               decoration: InputDecoration(labelText: 'گذرواژه', prefixIcon: const Icon(Icons.lock_outline),
                 suffixIcon: IconButton(onPressed: () => setState(() => _hidePassword = !_hidePassword), icon: Icon(_hidePassword ? Icons.visibility_outlined : Icons.visibility_off_outlined))),
-              validator: (v) => (v?.length ?? 0) < 6 ? 'گذرواژه باید حداقل ۶ نویسه باشد.' : null,
+              validator: (v) => (v?.length ?? 0) < 10 ? 'گذرواژه باید حداقل ۱۰ نویسه باشد.' : null,
             ),
             if (_register) ...[
               const SizedBox(height: 14),
