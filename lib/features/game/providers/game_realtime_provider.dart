@@ -1,4 +1,4 @@
-// lib/features/game/providers/game_realtime_provider.dart
+
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,49 +8,60 @@ import '../domain/entities/game_phase.dart';
 import '../domain/entities/game_role.dart';
 import '../domain/game_realtime_state.dart';
 
-const kGameWsUrl = String.fromEnvironment('MAFIA_WS_URL', defaultValue: 'wss://api.yh-avid.ir/lobby');
-const kGameUseMock = bool.fromEnvironment('MAFIA_USE_MOCK', defaultValue: false);
+const kGameWsUrl = String.fromEnvironment(
+  'MAFIA_WS_URL',
+  defaultValue: 'wss://api.yh-avid.ir/lobby',
+);
+
+const kGameUseMock = bool.fromEnvironment(
+  'MAFIA_USE_MOCK',
+  defaultValue: false,
+);
 
 final gameRealtimeProvider =
-    StateNotifierProvider.autoDispose<GameRealtimeController, GameRealtimeState>(
-  (ref) {
-    final controller = GameRealtimeController();
-    ref.onDispose(() => controller.dispose());
-    return controller;
-  },
+    StateNotifierProvider.autoDispose<
+        GameRealtimeController,
+        GameRealtimeState>(
+  (ref) => GameRealtimeController(),
 );
 
 class GameRealtimeController extends StateNotifier<GameRealtimeState> {
   GameRealtimeController() : super(const GameRealtimeState());
 
   GameSocket? _socket;
-  StreamSubscription? _stateSub;
-  StreamSubscription? _errorSub;
+  StreamSubscription<GameRealtimeState>? _stateSub;
+  StreamSubscription<String>? _errorSub;
 
   Future<void> join({
     required String roomId,
     required String playerId,
     String? token,
   }) async {
-    if (_socket != null) {
-      await _socket!.disconnect();
-    }
+    await _stateSub?.cancel();
+    await _errorSub?.cancel();
+    await _socket?.disconnect();
 
-    _socket = GameSocket(
+    final socket = GameSocket(
       url: kGameWsUrl,
       autoReconnect: true,
       mock: kGameUseMock,
     );
 
-    _stateSub = _socket!.stateStream.listen((s) {
-      state = s;
+    _socket = socket;
+
+    _stateSub = socket.stateStream.listen((newState) {
+      if (mounted && identical(_socket, socket)) {
+        state = newState;
+      }
     });
 
-    _errorSub = _socket!.errorStream.listen((e) {
-      state = state.copyWith(error: e);
+    _errorSub = socket.errorStream.listen((error) {
+      if (mounted && identical(_socket, socket)) {
+        state = state.copyWith(error: error);
+      }
     });
 
-    await _socket!.connect(
+    await socket.connect(
       roomId: roomId,
       playerId: playerId,
       token: token,
@@ -58,14 +69,12 @@ class GameRealtimeController extends StateNotifier<GameRealtimeState> {
   }
 
   void vote(String targetId) {
-    if (!state.isVoting) return;
-    if (!state.amAlive) return;
+    if (!state.isVoting || !state.amAlive) return;
     _socket?.vote(targetId);
   }
 
   void nightAction(String targetId) {
-    if (!state.isNight) return;
-    if (!state.amAlive) return;
+    if (!state.isNight || !state.amAlive) return;
     _socket?.nightAction(targetId);
   }
 
@@ -75,8 +84,9 @@ class GameRealtimeController extends StateNotifier<GameRealtimeState> {
   }
 
   void sendChat(String text) {
-    if (text.trim().isEmpty) return;
-    _socket?.sendChat(text.trim());
+    final message = text.trim();
+    if (message.isEmpty) return;
+    _socket?.sendChat(message);
   }
 
   void clearError() {
@@ -84,9 +94,20 @@ class GameRealtimeController extends StateNotifier<GameRealtimeState> {
   }
 
   Future<void> leave() async {
-    await _socket?.disconnect();
+    await _stateSub?.cancel();
+    await _errorSub?.cancel();
+
+    _stateSub = null;
+    _errorSub = null;
+
+    final socket = _socket;
     _socket = null;
-    state = const GameRealtimeState();
+
+    await socket?.disconnect();
+
+    if (mounted) {
+      state = const GameRealtimeState();
+    }
   }
 
   List<GamePlayerRT> getTargets() {
@@ -95,6 +116,7 @@ class GameRealtimeController extends StateNotifier<GameRealtimeState> {
 
   bool canAct() {
     if (!state.amAlive) return false;
+
     switch (state.phase) {
       case GamePhase.night:
         return state.myRole == GameRole.mafia ||
@@ -112,6 +134,7 @@ class GameRealtimeController extends StateNotifier<GameRealtimeState> {
     _stateSub?.cancel();
     _errorSub?.cancel();
     _socket?.dispose();
+    _socket = null;
     super.dispose();
   }
 }
