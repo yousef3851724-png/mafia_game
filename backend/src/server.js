@@ -166,6 +166,21 @@ app.post('/api/v1/auth/login', authLimiter, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+app.post('/api/v1/auth/password', authLimiter, auth, async (req, res, next) => {
+  try {
+    const input = z.object({ currentPassword: passwordSchema, newPassword: passwordSchema }).safeParse(req.body);
+    if (!input.success) return fail(res, 400, 'VALIDATION_ERROR', 'گذرواژه معتبر نیست.');
+    const result = await pool.query('SELECT password_hash FROM players WHERE id = $1', [req.auth.sub]);
+    const row = result.rows[0];
+    if (!row || !(await argon2.verify(row.password_hash, input.data.currentPassword))) {
+      return fail(res, 401, 'INVALID_CREDENTIALS', 'گذرواژه فعلی اشتباه است.');
+    }
+    const hash = await argon2.hash(input.data.newPassword, { type: argon2.argon2id });
+    await pool.query('UPDATE players SET password_hash = $1 WHERE id = $2', [hash, req.auth.sub]);
+    return res.json({ changed: true });
+  } catch (error) { next(error); }
+});
+
 app.get('/api/v1/me', auth, async (req, res, next) => {
   try {
     const player = await getPlayer(req.auth.sub);
