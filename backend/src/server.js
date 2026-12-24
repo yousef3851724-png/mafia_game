@@ -305,7 +305,8 @@ app.post('/api/v1/rooms/:code/start', auth, async (req, res, next) => {
     if (result.error === 'OWNER_ONLY') return fail(res, 403, result.error, 'فقط سازنده اتاق می‌تواند بازی را آغاز کند.');
     if (result.error === 'NOT_ENOUGH_PLAYERS') return fail(res, 409, result.error, 'برای شروع حداقل ۴ بازیکن لازم است.');
     if (result.error === 'PLAYERS_NOT_READY') return fail(res, 409, result.error, 'همه بازیکنان باید آماده باشند.');
-    // Role assignments are never returned in this response; players receive their own role via authenticated game-state retrieval.
+    // Push a private, per-player initial state to every connected client.
+    await broadcastGameState(result.roomId);
     res.json({ room: { id: result.roomId, code: result.code, status: 'in_game' }, message: 'بازی آغاز شد.' });
   } catch (error) { next(error); }
 });
@@ -342,6 +343,52 @@ function broadcast(roomId, data) {
   const sockets = socketsByRoom.get(roomId);
   if (!sockets) return;
   for (const ws of sockets) send(ws, data);
+}
+
+async function sendGameState(ws) {
+  const result = await pool.query(
+    `SELECT r.code, r.status, r.game_state, r.version,
+            p.username, rp.seat
+     FROM game_rooms r
+     JOIN room_players rp ON rp.room_id = r.id
+     JOIN players p ON p.id = rp.player_id
+     WHERE r.id = $1 AND rp.player_id = $2`,
+    [ws.roomId, ws.playerId]
+  );
+  const room = result.rows[0];
+  if (!room || !['in_game', 'finished'].includes(room.status) || !room.game_state) return;
+  const state = room.game_state;
+  const playersResult = await pool.query(
+    `SELECT p.id, p.username AS name, rp.seat,
+            (r.owner_id = p.id) AS "isHost",
+            (p.id = ANY($2::uuid[])) AS alive
+     FROM room_players rp
+     JOIN players p ON p.id = rp.player_id
+     JOIN game_rooms r ON r.id = rp.room_id
+     WHERE rp.room_id = $1 ORDER BY rp.seat`,
+    [ws.roomId, state.alivePlayerIds || []]
+  );
+  const ownRole = Array.isArray(state.roles)
+    ? state.roles.find(item => item.playerId === ws.playerId)?.role || null
+    : null;
+  send(ws, {
+    type: 'game_state',
+    phase: state.phase,
+    round: state.round,
+    seconds: 0,
+    players: playersResult.rows,
+    myRole: ownRole,
+    winner: state.winner || null,
+    version: room.version
+  });
+}
+
+async function broadcastGameState(roomId) {
+  const sockets = socketsByRoom.get(roomId);
+  if (!sockets) return;
+  await Promise.all([...sockets].map(ws => sendGameState(ws).catch(() => {
+    send(ws, { type: 'error', code: 'GAME_STATE_UNAVAILABLE' });
+  })));
 }
 async function lobbySnapshot(roomId) {
   const result = await pool.query(
@@ -388,8 +435,14 @@ server.on('upgrade', async (request, socket, head) => {
 wss.on('connection', async ws => {
   if (!socketsByRoom.has(ws.roomId)) socketsByRoom.set(ws.roomId, new Set());
   socketsByRoom.get(ws.roomId).add(ws);
-  try { send(ws, { type: 'players', players: await lobbySnapshot(ws.roomId) }); }
-  catch (_) { send(ws, { type: 'error', code: 'SERVER_ERROR' }); }
+  try {
+    const room = await pool.query('SELECT status FROM game_rooms WHERE id = $1', [ws.roomId]);
+    if (room.rows[0]?.status === 'waiting') {
+      send(ws, { type: 'players', players: await lobbySnapshot(ws.roomId) });
+    } else {
+      await sendGameState(ws);
+    }
+  } catch (_) { send(ws, { type: 'error', code: 'SERVER_ERROR' }); }
   ws.on('message', async raw => {
     let message;
     try { message = JSON.parse(raw.toString()); }

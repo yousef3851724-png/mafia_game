@@ -59,11 +59,10 @@ class GameSocket {
     }
 
     try {
-      final uri = Uri.parse(
-        '$url?roomId=$roomId&playerId=$playerId'
-        '${token != null ? "&token=$token" : ""}'
-        '&mode=game',
-      );
+      final uri = Uri.parse(url).replace(queryParameters: {
+        'roomCode': roomId.trim().toUpperCase(),
+        if (token != null && token.isNotEmpty) 'token': token,
+      });
       _channel = WebSocketChannel.connect(uri);
       await _channel!.ready;
 
@@ -78,7 +77,7 @@ class GameSocket {
         },
       );
 
-      _send({'type': 'game_join', 'roomId': roomId, 'playerId': playerId});
+
     } catch (e) {
       _errorCtrl.add(e.toString());
       _scheduleReconnect(roomId, playerId, token);
