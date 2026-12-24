@@ -32,12 +32,12 @@ test('night eliminates a target when not protected', () => {
   assert.equal(result.events.killed, 'c');
 });
 
-test('only alive players can vote and majority completion advances the round', () => {
-  let current = { ...state(), phase: 'voting', phaseEndsAt: null };
+test('voting resolves elimination and mafia victory at parity', () => {
+  let current = { ...state(), alivePlayerIds: ['m', 'd', 'c'], phase: 'voting', phaseEndsAt: null };
   current = applyGameAction(current, 'm', { type: 'vote', targetId: 'd' }, 3_000).state;
-  current = applyGameAction(current, 's', { type: 'vote', targetId: 'd' }, 3_000).state;
+  current = applyGameAction(current, 'd', { type: 'vote', targetId: 'c' }, 3_000).state;
   const result = applyGameAction(current, 'c', { type: 'vote', targetId: 'd' }, 3_000);
-  assert.equal(result.state.alivePlayerIds.includes('c'), false);
+  assert.equal(result.state.alivePlayerIds.includes('d'), false);
   assert.equal(result.state.phase, 'ended');
   assert.equal(result.state.winner, 'mafia');
 });
