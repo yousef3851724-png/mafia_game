@@ -123,6 +123,7 @@ class GameSocket {
 
   void _handleState(Map<String, dynamic> data) {
     final state = _parseState(data);
+    _lastState = state;
     _stateCtrl.add(state);
     _startTicker(state.secondsLeft);
   }
@@ -137,6 +138,7 @@ class GameSocket {
       secondsLeft: data['seconds'] as int? ?? 0,
       lastEvent: data['message'] as String?,
     );
+    _lastState = newState;
     _stateCtrl.add(newState);
     _startTicker(newState.secondsLeft);
   }
@@ -152,11 +154,13 @@ class GameSocket {
       return p;
     }).toList();
 
-    _stateCtrl.add(current.copyWith(
+    final newState = current.copyWith(
       players: updatedPlayers,
       lastEliminated: playerId,
       lastEvent: data['message'] as String?,
-    ));
+    );
+    _lastState = newState;
+    _stateCtrl.add(newState);
   }
 
   GameRealtimeState? _lastState;
@@ -183,9 +187,6 @@ class GameSocket {
       lastEvent: data['message'] as String?,
     );
 
-    // ذخیره برای استفاده‌های بعدی
-    _lastState = state;
-    _stateCtrl.add(state);
     return state;
   }
 
