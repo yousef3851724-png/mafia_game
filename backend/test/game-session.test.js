@@ -26,7 +26,7 @@ test('night resolves only after all living power roles act and doctor can save t
 test('night eliminates a target when not protected', () => {
   let current = state();
   current = applyGameAction(current, 'm', { type: 'night_action', targetId: 'c' }, 2_000).state;
-  current = applyGameAction(current, 'd', { type: 'night_action', targetId: 'd' }, 2_000).state;
+  current = applyGameAction(current, 'd', { type: 'night_action', targetId: 's' }, 2_000).state;
   const result = applyGameAction(current, 's', { type: 'skip' }, 2_000);
   assert.equal(result.state.alivePlayerIds.includes('c'), false);
   assert.equal(result.events.killed, 'c');
