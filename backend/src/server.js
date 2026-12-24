@@ -13,7 +13,8 @@ const { WebSocketServer, WebSocket } = require('ws');
 const { loadConfig } = require('./config');
 const { createDatabase, withTransaction } = require('./db');
 const { signAccessToken, verifyAccessToken, requireAuth } = require('./security');
-const { assignRoles, getWinner } = require('./game-rules');
+const { assignRoles } = require('./game-rules');
+const { startGameState, applyGameAction, advanceExpiredPhase } = require('./game-session');
 const { createModerationRouter } = require('./moderation');
 const { createPaymentsRouter } = require('./payments');
 const { INITIAL_PLAYER_WALLET } = require('./wallet');
@@ -293,7 +294,7 @@ app.post('/api/v1/rooms/:code/start', auth, async (req, res, next) => {
       if (members.rowCount < 4) return { error: 'NOT_ENOUGH_PLAYERS' };
       if (members.rows.some(member => !member.is_ready && member.player_id !== req.auth.sub)) return { error: 'PLAYERS_NOT_READY' };
       const roleMap = assignRoles(members.rows.map(row => row.player_id), max => crypto.randomInt(0, max));
-      const state = { phase: 'night', round: 1, alivePlayerIds: members.rows.map(row => row.player_id), roles: roleMap, votes: {}, nightActions: {} };
+      const state = startGameState(roleMap, members.rows.map(row => row.player_id));
       await client.query(
         "UPDATE game_rooms SET status = 'in_game', game_state = $2::jsonb, version = version + 1, updated_at = NOW() WHERE id = $1",
         [room.id, JSON.stringify(state)]
@@ -375,10 +376,11 @@ async function sendGameState(ws) {
     type: 'game_state',
     phase: state.phase,
     round: state.round,
-    seconds: 0,
+    seconds: state.phaseEndsAt ? Math.max(0, Math.ceil((new Date(state.phaseEndsAt).getTime() - Date.now()) / 1000)) : 0,
     players: playersResult.rows,
     myRole: ownRole,
     winner: state.winner || null,
+    message: state.lastEvent || null,
     version: room.version
   });
 }
@@ -403,6 +405,41 @@ async function lobbySnapshot(roomId) {
     seat: row.seat, ready: row.is_ready, isHost: row.is_host
   }));
 }
+
+const phaseTicker = setInterval(async () => {
+  try {
+    const activeRooms = await pool.query("SELECT id FROM game_rooms WHERE status = 'in_game'");
+    for (const item of activeRooms.rows) {
+      const result = await withTransaction(pool, async client => {
+        const roomResult = await client.query('SELECT status, game_state FROM game_rooms WHERE id = $1 FOR UPDATE', [item.id]);
+        const room = roomResult.rows[0];
+        if (!room || room.status !== 'in_game') return null;
+        const advanced = advanceExpiredPhase(room.game_state || {});
+        if (!advanced) return null;
+        const status = advanced.state.winner ? 'finished' : 'in_game';
+        await client.query(
+          'UPDATE game_rooms SET status = $2, game_state = $3::jsonb, version = version + 1, updated_at = NOW() WHERE id = $1',
+          [item.id, status, JSON.stringify(advanced.state)]
+        );
+        await appendEvent(client, item.id, null, 'phase_advanced', {
+          phase: advanced.state.phase, round: advanced.state.round, winner: advanced.state.winner || null
+        });
+        return advanced;
+      });
+      if (result) {
+        for (const privateResult of result.privateResults || []) {
+          for (const client of socketsByRoom.get(item.id) || []) {
+            if (client.playerId === privateResult.playerId) send(client, { type: 'investigation_result', ...privateResult });
+          }
+        }
+        await broadcastGameState(item.id);
+      }
+    }
+  } catch (error) {
+    console.error('Game phase ticker failed:', error.message);
+  }
+}, 1000);
+phaseTicker.unref();
 
 server.on('upgrade', async (request, socket, head) => {
   try {
@@ -467,8 +504,58 @@ wss.on('connection', async ws => {
         await pool.query('INSERT INTO game_events(room_id, actor_id, event_type, payload) VALUES ($1,$2,$3,$4::jsonb)',
           [ws.roomId, ws.playerId, 'chat', JSON.stringify(payload)]);
         broadcast(ws.roomId, { type: 'chat', ...payload });
+      } else if (message.type === 'start') {
+        const result = await withTransaction(pool, async client => {
+          const roomResult = await client.query('SELECT * FROM game_rooms WHERE id = $1 FOR UPDATE', [ws.roomId]);
+          const room = roomResult.rows[0];
+          if (!room || room.status !== 'waiting') return { error: 'ROOM_UNAVAILABLE' };
+          if (room.owner_id !== ws.playerId) return { error: 'OWNER_ONLY' };
+          const members = await client.query(
+            'SELECT player_id, is_ready FROM room_players WHERE room_id = $1 ORDER BY seat',
+            [ws.roomId]
+          );
+          if (members.rowCount < 4) return { error: 'NOT_ENOUGH_PLAYERS' };
+          if (members.rows.some(item => !item.is_ready && item.player_id !== ws.playerId)) return { error: 'PLAYERS_NOT_READY' };
+          const roleMap = assignRoles(members.rows.map(item => item.player_id), max => crypto.randomInt(0, max));
+          const state = startGameState(roleMap, members.rows.map(item => item.player_id));
+          await client.query(
+            "UPDATE game_rooms SET status = 'in_game', game_state = $2::jsonb, version = version + 1, updated_at = NOW() WHERE id = $1",
+            [ws.roomId, JSON.stringify(state)]
+          );
+          await appendEvent(client, ws.roomId, ws.playerId, 'game_started', { playerCount: members.rowCount });
+          return { state };
+        });
+        if (result.error) return send(ws, { type: 'error', code: result.error });
+        await broadcastGameState(ws.roomId);
+      } else if (['vote', 'night_action', 'skip', 'begin_voting'].includes(message.type)) {
+        const result = await withTransaction(pool, async client => {
+          const roomResult = await client.query('SELECT status, owner_id, game_state FROM game_rooms WHERE id = $1 FOR UPDATE', [ws.roomId]);
+          const room = roomResult.rows[0];
+          if (!room || room.status !== 'in_game') return { error: 'GAME_NOT_ACTIVE' };
+          const outcome = applyGameAction(room.game_state || {}, ws.playerId,
+            { ...message, ownerId: room.owner_id });
+          if (outcome.error) return outcome;
+          const nextStatus = outcome.state.winner ? 'finished' : 'in_game';
+          await client.query(
+            'UPDATE game_rooms SET status = $2, game_state = $3::jsonb, version = version + 1, updated_at = NOW() WHERE id = $1',
+            [ws.roomId, nextStatus, JSON.stringify(outcome.state)]
+          );
+          await appendEvent(client, ws.roomId, ws.playerId, message.type, {
+            targetId: message.targetId || null,
+            phase: outcome.state.phase,
+            round: outcome.state.round
+          });
+          return outcome;
+        });
+        if (result.error) return send(ws, { type: 'error', code: result.error });
+        for (const privateResult of result.privateResults || []) {
+          for (const client of socketsByRoom.get(ws.roomId) || []) {
+            if (client.playerId === privateResult.playerId) send(client, { type: 'investigation_result', ...privateResult });
+          }
+        }
+        await broadcastGameState(ws.roomId);
       } else {
-        send(ws, { type: 'error', code: 'UNSUPPORTED_OPERATION', message: 'این عملیات هنوز در پروتکل آنلاین پیاده‌سازی نشده است.' });
+        send(ws, { type: 'error', code: 'UNSUPPORTED_OPERATION' });
       }
     } catch (error) {
       console.error('WebSocket message failed:', error.message);
@@ -704,6 +791,7 @@ app.use((error, _req, res, _next) => {
 
 async function shutdown(signal) {
   console.log(`Received ${signal}; shutting down gracefully.`);
+  clearInterval(phaseTicker);
   server.close();
   wss.clients.forEach(ws => ws.close(1001, 'server shutdown'));
   try { await pool.end(); } finally { process.exit(0); }
