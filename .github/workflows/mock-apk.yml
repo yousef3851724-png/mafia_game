@@ -40,7 +40,7 @@ jobs:
         run: flutter test
 
       - name: Build debug APK (mock backend)
-        run: flutter build apk --debug --android-skip-build-dependency-validation --dart-define=MAFIA_USE_MOCK=true
+        run: flutter build apk --debug --verbose --android-skip-build-dependency-validation --dart-define=MAFIA_USE_MOCK=true
 
       - name: Verify APK exists
         run: test -s build/app/outputs/flutter-apk/app-debug.apk
