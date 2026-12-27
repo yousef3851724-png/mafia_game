@@ -446,7 +446,9 @@ class GameController extends AutoDisposeNotifier<GameState> {
     if (count >= 6) roles.add('دکتر');
     if (count >= 6) roles.add('کارآگاه');
     if (special.isNotEmpty && roles.length < count) roles.add(special[_random.nextInt(special.length)]);
-    while (roles.length < count) roles.add('شهروند');
+    while (roles.length < count) {
+      roles.add('شهروند');
+    }
     roles.shuffle(_random);
     return roles.take(count).toList(growable: false);
   }
