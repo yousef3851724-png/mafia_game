@@ -25,62 +25,89 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
   StreamSubscription? _statusSub;
   StreamSubscription? _playersSub;
   StreamSubscription? _errorSub;
+  int _joinGeneration = 0;
 
   Future<void> join({
     required String roomId,
     required String playerId,
     String? token,
   }) async {
-    if (_socket != null) {
-      await _socket!.disconnect();
-    }
+    final generation = ++_joinGeneration;
+    final previousStatusSub = _statusSub;
+    final previousPlayersSub = _playersSub;
+    final previousErrorSub = _errorSub;
+    final previousSocket = _socket;
+    _statusSub = null;
+    _playersSub = null;
+    _errorSub = null;
+    _socket = null;
 
-    _socket = LobbySocket(
+    await previousStatusSub?.cancel();
+    await previousPlayersSub?.cancel();
+    await previousErrorSub?.cancel();
+    await previousSocket?.dispose();
+    if (!mounted || generation != _joinGeneration) return;
+
+    final socket = LobbySocket(
       url: kLobbyWsUrl,
       autoReconnect: true,
       mock: kLobbyUseMock,
     );
+    _socket = socket;
 
-    _statusSub = _socket!.statusStream.listen((status) {
-      state = state.copyWith(status: status);
+    _statusSub = socket.statusStream.listen((status) {
+      if (mounted && identical(_socket, socket)) {
+        state = state.copyWith(status: status);
+      }
     });
 
-    _playersSub = _socket!.playersStream.listen((players) {
-      state = state.copyWith(
-        players: players,
-        lastUpdate: DateTime.now(),
-      );
+    _playersSub = socket.playersStream.listen((players) {
+      if (mounted && identical(_socket, socket)) {
+        state = state.copyWith(
+          players: players,
+          lastUpdate: DateTime.now(),
+        );
+      }
     });
 
-    _errorSub = _socket!.errorStream.listen((error) {
-      state = state.copyWith(error: error);
+    _errorSub = socket.errorStream.listen((error) {
+      if (mounted && identical(_socket, socket)) {
+        state = state.copyWith(error: error);
+      }
     });
 
-    await _socket!.connect(
+    await socket.connect(
       roomId: roomId,
       playerId: playerId,
       token: token,
     );
 
+    if (!mounted || generation != _joinGeneration) return;
     state = state.copyWith(roomId: roomId, myId: playerId);
   }
 
   Future<void> leave() async {
-    await _socket?.disconnect();
+    _joinGeneration++;
+    final statusSub = _statusSub;
+    final playersSub = _playersSub;
+    final errorSub = _errorSub;
+    final socket = _socket;
+    _statusSub = null;
+    _playersSub = null;
+    _errorSub = null;
     _socket = null;
-    state = const LobbyRealtimeState();
+
+    await statusSub?.cancel();
+    await playersSub?.cancel();
+    await errorSub?.cancel();
+    await socket?.dispose();
+    if (mounted) state = const LobbyRealtimeState();
   }
 
   void toggleReady() {
-    final current = state.amReady;
-    _socket?.setReady(!current);
-    if (state.myId != null) {
-      final updated = state.players.map((p) {
-        if (p.id == state.myId) return p.copyWith(ready: !current);
-        return p;
-      }).toList();
-      state = state.copyWith(players: updated);
-    }
+    // The server's players snapshot is authoritative; do not optimistically
+    // mutate local readiness before the server confirms the change.
+    _socket?.setReady(!state.amReady);
   }
 
   void kick(String playerId) {
@@ -108,6 +135,7 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
 
   @override
   void dispose() {
+    _joinGeneration++;
     _statusSub?.cancel();
     _playersSub?.cancel();
     _errorSub?.cancel();
