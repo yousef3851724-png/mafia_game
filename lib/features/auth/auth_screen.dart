@@ -113,7 +113,7 @@ class _AuthScreenState extends State<AuthScreen> {
             TextFormField(
               controller: _username, textInputAction: TextInputAction.next,
               decoration: const InputDecoration(labelText: 'نام کاربری', prefixIcon: Icon(Icons.person_outline)),
-              validator: (v) => (v?.trim().length ?? 0) < 3 || (v?.trim().length ?? 0) > 24 ? 'نام کاربری باید ۳ تا ۲۴ نویسه باشد.' : null,
+              validator: (v) => (v?.trim().length ?? 0) < 3 || (v?.trim().length ?? 0) > 20 ? 'نام کاربری باید ۳ تا ۲۰ نویسه باشد.' : null,
             ),
             const SizedBox(height: 14),
             TextFormField(

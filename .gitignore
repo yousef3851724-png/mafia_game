@@ -52,7 +52,3 @@ mafia_game/
 .env
 
 node_modules/
-
-*.swp
-*.backup-*
-tinyfish-test.mjs
