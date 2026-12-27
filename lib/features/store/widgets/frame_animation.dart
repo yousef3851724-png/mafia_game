@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import '../../../core/theme/radical_frame_tier.dart';
-import '../../../core/theme/radical_theme.dart';
 
 class FramePurchaseAnimation extends StatefulWidget {
   final RadicalFrameTier tier;
@@ -53,7 +52,7 @@ class _FramePurchaseAnimationState extends State<FramePurchaseAnimation>
           border: Border.all(color: widget.tier.color, width: 3),
           boxShadow: [
             BoxShadow(
-              color: widget.tier.color.withOpacity(0.8),
+              color: widget.tier.color.withValues(alpha: 0.8),
               blurRadius: 40,
               spreadRadius: 10,
             ),
