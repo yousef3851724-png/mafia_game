@@ -201,14 +201,23 @@ class GameSocket {
     final myRoleStr = data['myRole'] as String?;
     final myRole = myRoleStr != null ? _parseRole(myRoleStr) : null;
 
+    final round = data['round'] as int? ?? 0;
+    final previous = _lastState;
+    final privateNotice = previous != null &&
+            previous.round == round &&
+            phase != GamePhase.night
+        ? previous.privateNotice
+        : null;
+
     final state = GameRealtimeState(
       phase: phase,
-      round: data['round'] as int? ?? 0,
+      round: round,
       secondsLeft: data['seconds'] as int? ?? 0,
       players: playersList,
       myRole: myRole,
       myTarget: data['myTarget'] as String?,
       lastEvent: data['message'] as String?,
+      privateNotice: privateNotice,
     );
 
     return state;
