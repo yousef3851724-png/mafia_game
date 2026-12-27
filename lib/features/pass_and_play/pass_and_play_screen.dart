@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import '../../core/models/scenario_catalog.dart';
-import '../../router/app_router.dart';
 
 class PassAndPlayScreen extends StatefulWidget {
   const PassAndPlayScreen({super.key});
