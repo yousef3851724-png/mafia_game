@@ -110,6 +110,9 @@ class GameSocket {
         case 'eliminated':
           _handleEliminated(data);
           break;
+        case 'investigation_result':
+          _handleInvestigationResult(data);
+          break;
         case 'error':
           _errorCtrl.add(data['message'] as String? ?? 'خطای ناشناخته');
           break;
@@ -141,6 +144,27 @@ class GameSocket {
     _lastState = newState;
     _stateCtrl.add(newState);
     _startTicker(newState.secondsLeft);
+  }
+
+  void _handleInvestigationResult(Map<String, dynamic> data) {
+    final targetId = data['targetId'] as String?;
+    final isMafia = data['isMafia'] as bool?;
+    final current = _lastState;
+    if (targetId == null || isMafia == null || current == null) return;
+
+    var targetName = 'بازیکن';
+    for (final player in current.players) {
+      if (player.id == targetId) {
+        targetName = player.name;
+        break;
+      }
+    }
+
+    final updated = current.copyWith(
+      privateNotice: 'نتیجه بررسی $targetName: ${isMafia ? 'مافیا است' : 'مافیا نیست'}',
+    );
+    _lastState = updated;
+    _stateCtrl.add(updated);
   }
 
   void _handleEliminated(Map<String, dynamic> data) {
