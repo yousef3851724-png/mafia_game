@@ -385,9 +385,9 @@ class _RoundLobbyState extends ConsumerState<RoundLobby> {
         ),
         Positioned.fill(child: FloatingPanels(
           stickerAssets: [for (final i in StoreItems.of(StoreCategory.sticker)) if (ref.watch(storeControllerProvider).isOwned(i)) i.assetPath],
-          onSendText: (t) => debugPrint('chat: ' + t),
-          onSendEmoji: (e) => debugPrint('emoji: ' + e),
-          onSendSticker: (a) => debugPrint('sticker: ' + a),
+          onSendText: (t) => debugPrint('chat: $t'),
+          onSendEmoji: (e) => debugPrint('emoji: $e'),
+          onSendSticker: (a) => debugPrint('sticker: $a'),
         )),
       ],
     );
