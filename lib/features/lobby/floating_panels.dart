@@ -67,7 +67,7 @@ class _FloatingPanelsState extends State<FloatingPanels> {
               decoration: BoxDecoration(
                 color: const Color(0xEE0B0B0F),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: _gold.withOpacity(0.6)),
+                border: Border.all(color: _gold.withValues(alpha: 0.6)),
               ),
               child: child,
             ),
