@@ -56,14 +56,6 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
   }
 
   @override
-  void dispose() {
-    ref.read(gameRealtimeProvider).maybeWhen(
-      orElse: () {},
-    );
-    super.dispose();
-  }
-
-  @override
   Widget build(BuildContext context) {
     final state = ref.watch(gameRealtimeProvider);
     final controller = ref.read(gameRealtimeProvider.notifier);
