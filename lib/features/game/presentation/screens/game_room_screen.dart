@@ -173,7 +173,7 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
                               right: 8,
                               child: CircleAvatar(
                                 radius: 13,
-                                child: Text('${faDigits(voteCount)}'),
+                                child: Text(faDigits(voteCount)),
                               ),
                             ),
                         ],
