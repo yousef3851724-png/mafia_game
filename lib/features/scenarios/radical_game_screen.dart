@@ -106,8 +106,8 @@ class RadicalGameScreen extends StatelessWidget {
   );
 
   List<Widget> _seatPreviews(bool compact) {
-    final names = const ['شما', 'آرش', 'سارا', 'بابک', 'نگار', 'کیان', 'مهسا', 'رضا', 'الناز', 'پارسا', 'ترانه', 'مانی'];
-    final females = const {'سارا', 'نگار', 'مهسا', 'الناز', 'ترانه'};
+    const names = ['شما', 'آرش', 'سارا', 'بابک', 'نگار', 'کیان', 'مهسا', 'رضا', 'الناز', 'پارسا', 'ترانه', 'مانی'];
+    const females = {'سارا', 'نگار', 'مهسا', 'الناز', 'ترانه'};
     final count = playerCount.clamp(1, 12);
     final radiusX = compact ? 118.0 : 146.0;
     final radiusY = compact ? 112.0 : 146.0;
@@ -141,7 +141,7 @@ class RadicalGameScreen extends StatelessWidget {
       ),
       const SizedBox(height: 4),
       Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(width: 15, height: 15, decoration: BoxDecoration(shape: BoxShape.circle, color: RadicalTheme.panel2, border: Border.all(color: accent.withValues(alpha: .45))), child: Center(child: Text('${faDigits(number)}', style: TextStyle(fontSize: 8, color: accent, fontWeight: FontWeight.w900)))),
+        Container(width: 15, height: 15, decoration: BoxDecoration(shape: BoxShape.circle, color: RadicalTheme.panel2, border: Border.all(color: accent.withValues(alpha: .45))), child: Center(child: Text(faDigits(number), style: TextStyle(fontSize: 8, color: accent, fontWeight: FontWeight.w900)))),
         const SizedBox(width: 4),
         Text(name, style: TextStyle(fontSize: 9, fontWeight: user ? FontWeight.w900 : FontWeight.w600, color: user ? RadicalTheme.goldBright : Colors.white)),
       ]),
