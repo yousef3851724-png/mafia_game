@@ -29,7 +29,6 @@ const _apiBase = String.fromEnvironment('API_BASE_URL', defaultValue: String.fro
 
 class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
   String? _token;
-  String? _playerId;
   bool _starting = false;
 
   @override
@@ -48,7 +47,6 @@ class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
       return;
     }
     _token = token;
-    _playerId = playerId;
     await ref.read(lobbyRealtimeProvider.notifier).join(
       roomId: widget.roomId,
       playerId: playerId,
