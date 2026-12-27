@@ -142,7 +142,7 @@ class _CustomScenarioScreenState extends State<CustomScenarioScreen> {
           for (int index = 0; index < _roles.length; index++)
             ListTile(
               dense: true,
-              leading: CircleAvatar(child: Text('${faDigits(index + 1)}')),
+              leading: CircleAvatar(child: Text(faDigits(index + 1))),
               title: Text(_roles[index]),
               trailing: IconButton(
                 icon: const Icon(Icons.edit),
