@@ -1,6 +1,8 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/theme/radical_theme.dart';
 import '../domain/lobby_realtime_state.dart';
@@ -26,12 +28,30 @@ class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(lobbyRealtimeProvider.notifier).join(
-            roomId: widget.roomId,
-            playerId: widget.playerId,
-          );
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _initJoin());
+  }
+
+  Future<void> _initJoin() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('mafia_radical_access_token');
+    String playerId = widget.playerId;
+    if (token != null && token.isNotEmpty) {
+      try {
+        final parts = token.split('.');
+        if (parts.length == 3) {
+          final normalized = base64Url.normalize(parts[1]);
+          final decoded = utf8.decode(base64Url.decode(normalized));
+          final json = jsonDecode(decoded) as Map<String, dynamic>;
+          playerId = (json['sub'] as String?) ?? playerId;
+        }
+      } catch (_) {}
+    }
+    if (!mounted) return;
+    await ref.read(lobbyRealtimeProvider.notifier).join(
+          roomId: widget.roomId,
+          playerId: playerId,
+          token: token,
+        );
   }
 
   @override
@@ -216,7 +236,7 @@ class _PlayerTile extends StatelessWidget {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  'صندلی ${player.seat + 1}',
+                  'صندلی ${player.seat}',
                   style: const TextStyle(color: RadicalTheme.smoke, fontSize: 12),
                 ),
               ],

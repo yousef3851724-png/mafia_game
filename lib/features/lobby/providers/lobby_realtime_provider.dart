@@ -7,7 +7,7 @@ import '../data/lobby_socket.dart';
 import '../domain/lobby_realtime_state.dart';
 
 const kLobbyWsUrl = String.fromEnvironment('MAFIA_WS_URL', defaultValue: 'wss://api.yh-avid.ir/lobby');
-const kLobbyUseMock = bool.fromEnvironment('MAFIA_USE_MOCK', defaultValue: true);
+const kLobbyUseMock = bool.fromEnvironment('MAFIA_USE_MOCK', defaultValue: false);
 
 final lobbyRealtimeProvider =
     StateNotifierProvider.autoDispose<LobbyRealtimeController, LobbyRealtimeState>(

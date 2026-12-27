@@ -424,35 +424,68 @@ async function lobbySnapshot(roomId) {
      WHERE rp.room_id = $1 ORDER BY rp.seat`,
     [roomId]
   );
-  return result.rows.map(row => ({ id: row.id, username: row.username, seat: row.seat, ready: row.is_ready }));
+  const ownerRes = await pool.query('SELECT owner_id FROM game_rooms WHERE id = $1', [roomId]);
+  const ownerId = ownerRes.rows[0] && ownerRes.rows[0].owner_id;
+  return result.rows.map(row => ({ id: row.id, username: row.username, seat: row.seat, ready: row.is_ready, isHost: row.id === ownerId }));
 }
 
 server.on('upgrade', async (request, socket, head) => {
+  const reject = (status, text, err) => {
+    if (err) console.error('upgrade reject:', status, text, err && err.message || err);
+    try { socket.write('HTTP/1.1 ' + status + ' ' + text + '\r\nConnection: close\r\n\r\n'); } catch (_) {}
+    socket.destroy();
+  };
   try {
     const url = new URL(request.url, 'http://localhost');
-    if (url.pathname !== '/lobby') return socket.destroy();
+    if (url.pathname !== '/lobby') return reject(404, 'Not Found');
     const token = url.searchParams.get('token');
-    if (!token) return socket.destroy();
-    const identity = verifyAccessToken(token, config);
+    if (!token) return reject(401, 'Unauthorized');
+    let identity;
+    try { identity = verifyAccessToken(token, config); }
+    catch (e) { return reject(401, 'Invalid Token', e); }
+    if (!identity || !identity.sub) return reject(401, 'Invalid Token', new Error('identity empty'));
     const activeBan = await pool.query(
       'SELECT 1 FROM player_bans WHERE player_id = $1 AND revoked_at IS NULL AND starts_at <= NOW() AND ends_at > NOW() LIMIT 1',
       [identity.sub]
     );
-    if (activeBan.rowCount) return socket.destroy();
-    const roomCode = roomCodeSchema.safeParse(url.searchParams.get('roomCode'));
-    if (!roomCode.success) return socket.destroy();
-    const roomResult = await pool.query('SELECT id, code, status FROM game_rooms WHERE code = $1', [roomCode.data]);
-    const room = roomResult.rows[0];
-    if (!room || room.status === 'closed') return socket.destroy();
-    const member = await pool.query('SELECT 1 FROM room_players WHERE room_id = $1 AND player_id = $2', [room.id, identity.sub]);
-    if (!member.rowCount) return socket.destroy();
+    if (activeBan.rowCount) return reject(403, 'Banned');
+    const roomCodeParam = url.searchParams.get('roomCode');
+    const roomIdParam = url.searchParams.get('roomId');
+    let room;
+    if (roomCodeParam) {
+      const parsed = roomCodeSchema.safeParse(roomCodeParam);
+      if (!parsed.success) return reject(400, 'Invalid RoomCode');
+      const r = await pool.query('SELECT id, code, status FROM game_rooms WHERE code = $1', [parsed.data]);
+      room = r.rows[0];
+    } else if (roomIdParam) {
+      const uuidRegex = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+      if (uuidRegex.test(roomIdParam)) {
+        const r = await pool.query('SELECT id, code, status FROM game_rooms WHERE id = $1', [roomIdParam]);
+        room = r.rows[0];
+      } else {
+        const parsed = roomCodeSchema.safeParse(roomIdParam);
+        if (!parsed.success) return reject(400, 'Invalid Room ID');
+        const r = await pool.query('SELECT id, code, status FROM game_rooms WHERE code = $1', [parsed.data]);
+        room = r.rows[0];
+      }
+    } else {
+      return reject(400, 'Missing room identifier');
+    }
+    if (!room || room.status === 'closed') return reject(404, 'Room Not Found');
+    const member = await pool.query(
+      'SELECT 1 FROM room_players WHERE room_id = $1 AND player_id = $2',
+      [room.id, identity.sub]
+    );
+    if (!member.rowCount) return reject(403, 'Not a Member');
     wss.handleUpgrade(request, socket, head, ws => {
       ws.playerId = identity.sub;
       ws.roomId = room.id;
       ws.roomCode = room.code;
       wss.emit('connection', ws);
     });
-  } catch (_) { socket.destroy(); }
+  } catch (err) {
+    reject(500, 'Internal Server Error', err);
+  }
 });
 
 wss.on('connection', async ws => {
@@ -587,6 +620,9 @@ app.get('/api/v1/groups/:groupId', auth, async (req, res, next) => {
   try {
     const groupId = z.string().uuid().safeParse(req.params.groupId);
     if (!groupId.success) return fail(res, 400, 'VALIDATION_ERROR', 'شناسه گروه معتبر نیست.');
+
+
+
     const result = await pool.query(
       `SELECT g.*, COUNT(m.player_id) FILTER (WHERE m.membership_status = 'active')::int AS member_count
        FROM player_groups g LEFT JOIN player_group_members m ON m.group_id = g.id
