@@ -2,6 +2,7 @@ import 'package:mafia_radical/core/utils/fa_digits.dart';
 // lib/features/game/presentation/game_realtime_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/theme/radical_theme.dart';
 import '../domain/entities/game_phase.dart';
@@ -30,11 +31,20 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(gameRealtimeProvider.notifier).join(
-            roomId: widget.roomId,
-            playerId: widget.playerId,
-          );
+      _connectToOnlineGame();
     });
+  }
+
+  Future<void> _connectToOnlineGame() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('mafia_radical_access_token');
+    if (!mounted) return;
+
+    await ref.read(gameRealtimeProvider.notifier).join(
+      roomId: widget.roomId,
+      playerId: widget.playerId,
+      token: token,
+    );
   }
 
   @override
