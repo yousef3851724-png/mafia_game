@@ -159,7 +159,6 @@ class GameSocket {
         break;
       }
     }
-
     final updated = current.copyWith(
       privateNotice: 'نتیجه بررسی $targetName: ${isMafia ? 'مافیا است' : 'مافیا نیست'}',
     );
