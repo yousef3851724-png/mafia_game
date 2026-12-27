@@ -130,8 +130,6 @@ class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
                     itemBuilder: (_, i) => _PlayerTile(
                       player: state.players[i],
                       isMe: state.players[i].id == state.myId,
-                      canKick: state.isHost && state.players[i].id != state.myId,
-                      onKick: () => controller.kick(state.players[i].id),
                     ),
                   ),
           ),
@@ -198,14 +196,10 @@ class _PlayerTile extends StatelessWidget {
   const _PlayerTile({
     required this.player,
     required this.isMe,
-    required this.canKick,
-    required this.onKick,
   });
 
   final LobbyPlayerRT player;
   final bool isMe;
-  final bool canKick;
-  final VoidCallback onKick;
 
   @override
   Widget build(BuildContext context) {
@@ -268,13 +262,6 @@ class _PlayerTile extends StatelessWidget {
             const Icon(Icons.check_circle, color: Colors.green)
           else
             const Icon(Icons.hourglass_empty, color: RadicalTheme.smoke),
-          if (canKick) ...[
-            const SizedBox(width: 8),
-            IconButton(
-              icon: const Icon(Icons.remove_circle, color: Colors.red),
-              onPressed: onKick,
-            ),
-          ],
         ],
       ),
     );
