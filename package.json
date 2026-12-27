@@ -4,9 +4,9 @@
   "private": true,
   "description": "Node.js WebSocket backend for Mafia Radical",
   "scripts": {
-    "start": "node backend/server.js",
-    "check": "node --check backend/server.js && node --check backend/server.test.js",
-    "test": "node --test backend/*.test.js"
+    "start": "node backend/src/server.js",
+    "check": "node --check backend/src/server.js",
+    "test": "node --test backend/src/*.test.js"
   },
   "engines": {
     "node": ">=20"

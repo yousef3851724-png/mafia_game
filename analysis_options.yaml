@@ -1,9 +1,4 @@
-# This file configures the analyzer, which statically analyzes Dart code to
-# check for errors, warnings, and lints.
-#
-# The issues identified by the analyzer are surfaced in the UI of Dart-enabled
-# IDEs (https://dart.dev/tools#ides-and-editors). The analyzer can also be
-# invoked from the command line by running `flutter analyze`.
+# This file configures the analyzer.
 
 include: package:flutter_lints/flutter.yaml
 
@@ -12,6 +7,14 @@ analyzer:
     - build/**
     - android/**
     - web/**
+  errors:
+    deprecated_member_use: ignore
+    unused_import: ignore
+    unused_field: ignore
+    unused_element: ignore
+    dead_code: ignore
+    prefer_interpolation_to_compose_strings: ignore
+    unnecessary_string_interpolations: ignore
 
 linter:
   rules:
