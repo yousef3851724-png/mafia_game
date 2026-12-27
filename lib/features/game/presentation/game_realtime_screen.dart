@@ -109,6 +109,7 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
           if (state.error != null) _errorBanner(state, controller),
           _phaseHeader(state),
           if (state.myRole != null) _myRoleCard(state),
+          if (state.privateNotice != null) _privateNotice(state.privateNotice!),
           Expanded(child: _playersList(state)),
           _actionBar(state, controller),
         ],
@@ -184,6 +185,34 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
               style: const TextStyle(color: RadicalTheme.smoke, fontSize: 13),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _privateNotice(String message) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: RadicalTheme.gold.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: RadicalTheme.gold.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.manage_search, color: RadicalTheme.gold),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: RadicalTheme.gold,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
         ],
       ),
     );
