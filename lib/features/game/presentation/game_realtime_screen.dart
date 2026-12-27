@@ -39,12 +39,28 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('mafia_radical_access_token');
     if (!mounted) return;
+    if (token == null || token.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('نشست ورود معتبر نیست؛ برای اتصال به بازی دوباره وارد حساب شوید.'),
+        ),
+      );
+      return;
+    }
 
     await ref.read(gameRealtimeProvider.notifier).join(
       roomId: widget.roomId,
       playerId: widget.playerId,
       token: token,
     );
+  }
+
+  @override
+  void dispose() {
+    ref.read(gameRealtimeProvider).maybeWhen(
+      orElse: () {},
+    );
+    super.dispose();
   }
 
   @override
