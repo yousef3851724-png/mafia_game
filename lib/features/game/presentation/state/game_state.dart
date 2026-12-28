@@ -28,7 +28,6 @@ class GameState extends Equatable {
     this.currentPlayerId = '',
     this.roomId = '',
     this.errorMessage,
-  
     this.phase = 'day',
     this.round = 1,
     this.secondsLeft = 0,
@@ -46,13 +45,13 @@ class GameState extends Equatable {
     String? roomId,
     String? errorMessage,
     bool clearError = false,
-  
-      String? phase,
-      int? round,
-      int? secondsLeft,
-      String? myRole,
-      String? privateNotice,
-      bool? isHost,}) {
+    String? phase,
+    int? round,
+    int? secondsLeft,
+    String? myRole,
+    String? privateNotice,
+    bool? isHost,
+  }) {
     return GameState(
       status: status ?? this.status,
       players: players ?? this.players,
@@ -61,13 +60,13 @@ class GameState extends Equatable {
       currentPlayerId: currentPlayerId ?? this.currentPlayerId,
       roomId: roomId ?? this.roomId,
       errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
-    
       phase: phase ?? this.phase,
       round: round ?? this.round,
       secondsLeft: secondsLeft ?? this.secondsLeft,
       myRole: myRole ?? this.myRole,
       privateNotice: privateNotice ?? this.privateNotice,
-      isHost: isHost ?? this.isHost,);
+      isHost: isHost ?? this.isHost,
+    );
   }
 
   @override

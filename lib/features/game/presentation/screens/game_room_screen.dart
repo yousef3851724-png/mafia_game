@@ -140,9 +140,8 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
         ? 'فاز شب: اقدام مافیا'
         : (phase == 'voting' ? 'فاز رأی‌گیری' : 'فاز روز: گفت‌وگو و رأی‌گیری');
 
-    final showPrivate =
-        (state.myRole != null && state.myRole!.isNotEmpty) ||
-            (state.privateNotice != null && state.privateNotice!.isNotEmpty);
+    final showPrivate = (state.myRole != null && state.myRole!.isNotEmpty) ||
+        (state.privateNotice != null && state.privateNotice!.isNotEmpty);
 
     return SafeArea(
       child: Column(
@@ -255,16 +254,15 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton.icon(
-                onPressed: (!isVotingPhase ||
-                        selectedPlayerId == null ||
-                        hasVoted)
-                    ? null
-                    : () {
-                        context.read<GameBloc>().add(
-                              VoteRequested(selectedPlayerId!),
-                            );
-                        setState(() => selectedPlayerId = null);
-                      },
+                onPressed:
+                    (!isVotingPhase || selectedPlayerId == null || hasVoted)
+                        ? null
+                        : () {
+                            context.read<GameBloc>().add(
+                                  VoteRequested(selectedPlayerId!),
+                                );
+                            setState(() => selectedPlayerId = null);
+                          },
                 icon: const Icon(Icons.how_to_vote),
                 label: Text(
                   !isVotingPhase
