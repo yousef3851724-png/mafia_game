@@ -82,12 +82,21 @@ class MafiaApiClient {
     return rooms.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
   }
 
-  Future<Map<String, dynamic>> createRoom({int maxPlayers = 20}) async {
+  Future<Map<String, dynamic>> createRoom({
+    int maxPlayers = 20,
+    String mode = 'friendly',
+  }) async {
     if (maxPlayers < 4 || maxPlayers > 20) {
       throw const MafiaApiException('INVALID_ARGUMENT', 'ظرفیت لابی باید بین ۴ تا ۲۰ نفر باشد.');
     }
+    if (mode != 'friendly' && mode != 'ranked') {
+      throw const MafiaApiException('INVALID_ARGUMENT', 'نوع بازی معتبر نیست.');
+    }
+    if (mode == 'ranked' && maxPlayers != 10) {
+      throw const MafiaApiException('INVALID_ARGUMENT', 'اتاق امتیازی باید دقیقاً ۱۰ بازیکن داشته باشد.');
+    }
     return _request('POST', '/api/v1/rooms',
-        authenticated: true, body: {'maxPlayers': maxPlayers});
+        authenticated: true, body: {'maxPlayers': maxPlayers, 'mode': mode});
   }
 
   Future<Map<String, dynamic>> joinRoom(String code) =>

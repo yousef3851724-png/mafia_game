@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 
 import '../../core/theme/radical_theme.dart';
+import '../ranking/ranking_screen.dart';
 import '../../router/app_router.dart';
 
 const _apiBase = String.fromEnvironment(
@@ -23,6 +24,7 @@ class OnlineLobbyHubScreen extends StatefulWidget {
 class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
   final _roomCode = TextEditingController();
   bool _busy = false;
+  bool _ranked = false;
   String? _error;
   List<Map<String, dynamic>> _rooms = const [];
 
@@ -84,7 +86,10 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
 
   Future<void> _createRoom() async {
     await _run(() async {
-      final data = await _request('POST', '/api/v1/rooms', body: {'maxPlayers': 20});
+      final data = await _request('POST', '/api/v1/rooms', body: {
+        'mode': _ranked ? 'ranked' : 'friendly',
+        'maxPlayers': _ranked ? 10 : 20,
+      });
       final room = data['room'];
       if (room is! Map || room['code'] is! String) throw Exception('سرور کد اتاق برنگرداند.');
       await _openRoom(room['code'] as String);
@@ -125,7 +130,20 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
         appBar: AppBar(
           title: const Text('بازی آنلاین'),
           backgroundColor: RadicalTheme.panel,
-          actions: [IconButton(onPressed: _busy ? null : _loadRooms, icon: const Icon(Icons.refresh))],
+          actions: [
+            IconButton(
+              tooltip: 'جدول امتیازها',
+              onPressed: _busy
+                  ? null
+                  : () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const RankingScreen(),
+                        ),
+                      ),
+              icon: const Icon(Icons.leaderboard),
+            ),
+            IconButton(onPressed: _busy ? null : _loadRooms, icon: const Icon(Icons.refresh)),
+          ],
         ),
         body: ListView(
           padding: const EdgeInsets.all(16),
@@ -138,10 +156,21 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
                 const SizedBox(height: 8),
                 const Text('اتاق‌ها از سرور دریافت می‌شوند و بازیکنان با گوشی‌های جداگانه متصل می‌شوند.', style: TextStyle(color: RadicalTheme.smoke)),
                 const SizedBox(height: 14),
+                SegmentedButton<bool>(
+                  segments: const [
+                    ButtonSegment(value: false, label: Text('دوستانه')),
+                    ButtonSegment(value: true, label: Text('امتیازی • ۱۰ نفر')),
+                  ],
+                  selected: {_ranked},
+                  onSelectionChanged: _busy
+                      ? null
+                      : (selection) => setState(() => _ranked = selection.single),
+                ),
+                const SizedBox(height: 12),
                 FilledButton.icon(
                   onPressed: _busy ? null : _createRoom,
                   icon: const Icon(Icons.add),
-                  label: const Text('ساخت اتاق آنلاین'),
+                  label: Text(_ranked ? 'ساخت اتاق امتیازی' : 'ساخت اتاق دوستانه'),
                 ),
                 const SizedBox(height: 12),
                 TextField(
@@ -168,7 +197,11 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
               color: RadicalTheme.panel,
               child: ListTile(
                 title: Text('اتاق ${room['code'] ?? '—'}'),
-                subtitle: Text('${room['playerCount'] ?? 0} / ${room['maxPlayers'] ?? 0} بازیکن • میزبان: ${room['ownerName'] ?? '—'}'),
+                subtitle: Text(
+                  '${room['mode'] == 'ranked' ? 'امتیازی' : 'دوستانه'} • '
+                  '${room['playerCount'] ?? 0} / ${room['maxPlayers'] ?? 0} بازیکن • '
+                  'میزبان: ${room['ownerName'] ?? '—'}',
+                ),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: _busy ? null : () { _roomCode.text = (room['code'] ?? '').toString(); _joinRoom(); },
               ),

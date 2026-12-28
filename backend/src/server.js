@@ -15,6 +15,7 @@ const { createDatabase, withTransaction } = require('./db');
 const { signAccessToken, verifyAccessToken, requireAuth } = require('./security');
 const { assignRoles } = require('./game-rules');
 const { startGameState, applyGameAction, advanceExpiredPhase } = require('./game-session');
+const { scoreForPlayer, leagueFor } = require('./ranked-scoring');
 const { createModerationRouter } = require('./moderation');
 const { createPaymentsRouter } = require('./payments');
 const { INITIAL_PLAYER_WALLET } = require('./wallet');
@@ -53,15 +54,72 @@ function publicPlayer(row) {
     id: row.id, username: row.username, referralCode: row.referral_code,
     level: row.level, xp: row.xp, coins: row.coins, diamonds: row.diamonds,
     gamesPlayed: row.games_played, gamesWon: row.games_won,
-    avatarId: row.avatar_id, frameId: row.frame_id, isGuest: row.is_guest === true
+    avatarId: row.avatar_id, frameId: row.frame_id, isGuest: row.is_guest === true,
+    rating: row.rating || 0,
+    rankedGamesPlayed: row.ranked_games_played || 0,
+    rankedGamesWon: row.ranked_games_won || 0,
+    league: leagueFor(row.rating || 0)
   };
 }
 async function getPlayer(playerId) {
   const result = await pool.query(
-    'SELECT id, username, referral_code, level, xp, coins, diamonds, games_played, games_won, avatar_id, frame_id, is_guest FROM players WHERE id = $1',
+    `SELECT id, username, referral_code, level, xp, coins, diamonds, games_played, games_won,
+            avatar_id, frame_id, is_guest, rating, ranked_games_played, ranked_games_won
+     FROM players WHERE id = $1`,
     [playerId]
   );
   return result.rows[0] || null;
+}
+async function settleRankedGame(client, roomId, state) {
+  if (!state.ranked || !state.winner) return;
+  const members = await client.query(
+    `SELECT rp.player_id, p.rating, role.role
+     FROM room_players rp
+     JOIN players p ON p.id = rp.player_id
+     JOIN LATERAL (
+       SELECT item->>'role' AS role
+       FROM jsonb_array_elements($2::jsonb) AS roles(item)
+       WHERE item->>'playerId' = rp.player_id::text
+       LIMIT 1
+     ) role ON TRUE
+     WHERE rp.room_id = $1
+     ORDER BY rp.player_id
+     FOR UPDATE OF p`,
+    [roomId, JSON.stringify(state.roles || [])]
+  );
+  if (members.rowCount !== 10) throw new Error('Ranked games require exactly ten participants.');
+
+  for (const member of members.rows) {
+    const outcome = scoreForPlayer({
+      winner: state.winner,
+      role: member.role,
+      rating: Number(member.rating)
+    });
+    const inserted = await client.query(
+      `INSERT INTO ranked_game_results(room_id, player_id, role, won, rating_delta, rating_after)
+       VALUES ($1, $2, $3, $4, $5, 0)
+       ON CONFLICT (room_id, player_id) DO NOTHING
+       RETURNING player_id`,
+      [roomId, member.player_id, member.role, outcome.won, outcome.ratingDelta]
+    );
+    if (!inserted.rowCount) continue;
+
+    const updated = await client.query(
+      `UPDATE players
+       SET rating = GREATEST(0, rating + $2),
+           ranked_games_played = ranked_games_played + 1,
+           ranked_games_won = ranked_games_won + $3,
+           updated_at = NOW()
+       WHERE id = $1
+       RETURNING rating`,
+      [member.player_id, outcome.ratingDelta, outcome.won ? 1 : 0]
+    );
+    await client.query(
+      'UPDATE ranked_game_results SET rating_after = $3 WHERE room_id = $1 AND player_id = $2',
+      [roomId, member.player_id, updated.rows[0].rating]
+    );
+  }
+  await appendEvent(client, roomId, null, 'ranked_game_scored', { winner: state.winner });
 }
 async function appendEvent(client, roomId, actorId, eventType, payload = {}) {
   await client.query(
@@ -192,10 +250,33 @@ app.get('/api/v1/me', auth, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+app.get('/api/v1/ranking', auth, async (_req, res, next) => {
+  try {
+    const result = await pool.query(
+      `SELECT id, username, rating, ranked_games_played, ranked_games_won
+       FROM players
+       WHERE ranked_games_played > 0
+       ORDER BY rating DESC, ranked_games_won DESC, ranked_games_played ASC, username ASC
+       LIMIT 50`
+    );
+    res.json({
+      players: result.rows.map((row, index) => ({
+        rank: index + 1,
+        id: row.id,
+        username: row.username,
+        rating: row.rating,
+        rankedGamesPlayed: row.ranked_games_played,
+        rankedGamesWon: row.ranked_games_won,
+        league: leagueFor(row.rating)
+      }))
+    });
+  } catch (error) { next(error); }
+});
+
 app.get('/api/v1/rooms', auth, async (_req, res, next) => {
   try {
     const result = await pool.query(
-      `SELECT r.id, r.code, r.status, r.max_players, r.created_at,
+      `SELECT r.id, r.code, r.status, r.max_players, r.settings, r.created_at,
               p.username AS owner_name, COUNT(rp.player_id)::int AS player_count
        FROM game_rooms r JOIN players p ON p.id = r.owner_id
        LEFT JOIN room_players rp ON rp.room_id = r.id
@@ -204,28 +285,41 @@ app.get('/api/v1/rooms', auth, async (_req, res, next) => {
     );
     res.json({ rooms: result.rows.map(row => ({
       id: row.id, code: row.code, status: row.status, maxPlayers: row.max_players,
-      playerCount: row.player_count, ownerName: row.owner_name, createdAt: row.created_at
+      playerCount: row.player_count, ownerName: row.owner_name, createdAt: row.created_at,
+      mode: row.settings?.mode === 'ranked' ? 'ranked' : 'friendly'
     })) });
   } catch (error) { next(error); }
 });
 
 app.post('/api/v1/rooms', auth, async (req, res, next) => {
   try {
-    const input = z.object({ maxPlayers: z.number().int().min(4).max(20).default(20) }).safeParse(req.body || {});
-    if (!input.success) return fail(res, 400, 'VALIDATION_ERROR', 'تعداد بازیکنان باید بین ۴ تا ۲۰ باشد.');
+    const input = z.object({
+      mode: z.enum(['friendly', 'ranked']).default('friendly'),
+      maxPlayers: z.number().int().min(4).max(20).default(20)
+    }).safeParse(req.body || {});
+    if (!input.success || (input.data.mode === 'ranked' && input.data.maxPlayers !== 10)) {
+      return fail(res, 400, 'VALIDATION_ERROR', 'اتاق امتیازی باید دقیقاً ۱۰ بازیکن داشته باشد و ظرفیت اتاق دوستانه بین ۴ تا ۲۰ است.');
+    }
     const roomId = crypto.randomUUID();
     const code = crypto.randomBytes(4).toString('hex').toUpperCase().replace(/[01IO]/g, '2').slice(0, 6);
     const result = await withTransaction(pool, async client => {
       const room = await client.query(
-        `INSERT INTO game_rooms(id, code, owner_id, max_players)
-         VALUES ($1, $2, $3, $4) RETURNING id, code, status, max_players`,
-        [roomId, code, req.auth.sub, input.data.maxPlayers]
+        `INSERT INTO game_rooms(id, code, owner_id, max_players, settings)
+         VALUES ($1, $2, $3, $4, $5::jsonb) RETURNING id, code, status, max_players, settings`,
+        [roomId, code, req.auth.sub, input.data.maxPlayers, JSON.stringify({ mode: input.data.mode })]
       );
       await client.query('INSERT INTO room_players(room_id, player_id, seat) VALUES ($1, $2, 1)', [roomId, req.auth.sub]);
-      await appendEvent(client, roomId, req.auth.sub, 'room_created', { maxPlayers: input.data.maxPlayers });
+      await appendEvent(client, roomId, req.auth.sub, 'room_created', {
+        maxPlayers: input.data.maxPlayers, mode: input.data.mode
+      });
       return room.rows[0];
     });
-    res.status(201).json({ room: { id: result.id, code: result.code, status: result.status, maxPlayers: result.max_players } });
+    res.status(201).json({
+      room: {
+        id: result.id, code: result.code, status: result.status,
+        maxPlayers: result.max_players, mode: result.settings.mode
+      }
+    });
   } catch (error) { next(error); }
 });
 
@@ -292,9 +386,12 @@ app.post('/api/v1/rooms/:code/start', auth, async (req, res, next) => {
         [room.id]
       );
       if (members.rowCount < 4) return { error: 'NOT_ENOUGH_PLAYERS' };
+      const ranked = room.settings?.mode === 'ranked';
+      if (ranked && members.rowCount !== 10) return { error: 'RANKED_REQUIRES_TEN_PLAYERS' };
       if (members.rows.some(member => !member.is_ready && member.player_id !== req.auth.sub)) return { error: 'PLAYERS_NOT_READY' };
       const roleMap = assignRoles(members.rows.map(row => row.player_id), max => crypto.randomInt(0, max));
       const state = startGameState(roleMap, members.rows.map(row => row.player_id));
+      state.ranked = ranked;
       await client.query(
         "UPDATE game_rooms SET status = 'in_game', game_state = $2::jsonb, version = version + 1, updated_at = NOW() WHERE id = $1",
         [room.id, JSON.stringify(state)]
@@ -305,6 +402,7 @@ app.post('/api/v1/rooms/:code/start', auth, async (req, res, next) => {
     if (result.error === 'ROOM_UNAVAILABLE') return fail(res, 404, result.error, 'اتاق در دسترس نیست.');
     if (result.error === 'OWNER_ONLY') return fail(res, 403, result.error, 'فقط سازنده اتاق می‌تواند بازی را آغاز کند.');
     if (result.error === 'NOT_ENOUGH_PLAYERS') return fail(res, 409, result.error, 'برای شروع حداقل ۴ بازیکن لازم است.');
+    if (result.error === 'RANKED_REQUIRES_TEN_PLAYERS') return fail(res, 409, result.error, 'بازی امتیازی فقط با حضور دقیقاً ۱۰ بازیکن شروع می‌شود.');
     if (result.error === 'PLAYERS_NOT_READY') return fail(res, 409, result.error, 'همه بازیکنان باید آماده باشند.');
     // Push a private, per-player initial state to every connected client.
     await broadcastGameState(result.roomId);
@@ -372,6 +470,12 @@ async function sendGameState(ws) {
   const ownRole = Array.isArray(state.roles)
     ? state.roles.find(item => item.playerId === ws.playerId)?.role || null
     : null;
+  const rankedResult = state.ranked
+    ? await pool.query(
+      'SELECT won, rating_delta, rating_after FROM ranked_game_results WHERE room_id = $1 AND player_id = $2',
+      [ws.roomId, ws.playerId]
+    )
+    : null;
   send(ws, {
     type: 'game_state',
     phase: state.phase,
@@ -380,6 +484,13 @@ async function sendGameState(ws) {
     players: playersResult.rows,
     myRole: ownRole,
     winner: state.winner || null,
+    ranked: state.ranked === true,
+    rankedResult: rankedResult?.rows[0] ? {
+      won: rankedResult.rows[0].won,
+      ratingDelta: rankedResult.rows[0].rating_delta,
+      rating: rankedResult.rows[0].rating_after,
+      league: leagueFor(rankedResult.rows[0].rating_after)
+    } : null,
     message: state.lastEvent || null,
     version: room.version
   });
@@ -421,6 +532,7 @@ const phaseTicker = setInterval(async () => {
           'UPDATE game_rooms SET status = $2, game_state = $3::jsonb, version = version + 1, updated_at = NOW() WHERE id = $1',
           [item.id, status, JSON.stringify(advanced.state)]
         );
+        if (advanced.state.winner) await settleRankedGame(client, item.id, advanced.state);
         await appendEvent(client, item.id, null, 'phase_advanced', {
           phase: advanced.state.phase, round: advanced.state.round, winner: advanced.state.winner || null
         });
@@ -515,9 +627,13 @@ wss.on('connection', async ws => {
             [ws.roomId]
           );
           if (members.rowCount < 4) return { error: 'NOT_ENOUGH_PLAYERS' };
+          const roomSettings = await client.query('SELECT settings FROM game_rooms WHERE id = $1', [ws.roomId]);
+          const ranked = roomSettings.rows[0]?.settings?.mode === 'ranked';
+          if (ranked && members.rowCount !== 10) return { error: 'RANKED_REQUIRES_TEN_PLAYERS' };
           if (members.rows.some(item => !item.is_ready && item.player_id !== ws.playerId)) return { error: 'PLAYERS_NOT_READY' };
           const roleMap = assignRoles(members.rows.map(item => item.player_id), max => crypto.randomInt(0, max));
           const state = startGameState(roleMap, members.rows.map(item => item.player_id));
+          state.ranked = ranked;
           await client.query(
             "UPDATE game_rooms SET status = 'in_game', game_state = $2::jsonb, version = version + 1, updated_at = NOW() WHERE id = $1",
             [ws.roomId, JSON.stringify(state)]
@@ -536,6 +652,7 @@ wss.on('connection', async ws => {
             { ...message, ownerId: room.owner_id });
           if (outcome.error) return outcome;
           const nextStatus = outcome.state.winner ? 'finished' : 'in_game';
+          if (outcome.state.winner) await settleRankedGame(client, ws.roomId, outcome.state);
           await client.query(
             'UPDATE game_rooms SET status = $2, game_state = $3::jsonb, version = version + 1, updated_at = NOW() WHERE id = $1',
             [ws.roomId, nextStatus, JSON.stringify(outcome.state)]

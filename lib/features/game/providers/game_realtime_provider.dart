@@ -93,6 +93,10 @@ class GameRealtimeController extends StateNotifier<GameRealtimeState> {
     state = state.copyWith(clearError: true);
   }
 
+  void reportError(String error) {
+    if (mounted) state = state.copyWith(error: error);
+  }
+
   Future<void> leave() async {
     await _stateSub?.cancel();
     await _errorSub?.cancel();

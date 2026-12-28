@@ -24,8 +24,9 @@ Never commit `.env`, database credentials, production JWT secrets, signing keys,
 - `POST /api/v1/auth/register` — creates a persistent account with an initial wallet (100,000 coins, 100,000 diamonds)
 - `POST /api/v1/auth/login` — password verification and signed access token
 - `GET /api/v1/me` — authenticated player profile
+- `GET /api/v1/ranking` — ranked-game leaderboard
 - `GET /api/v1/rooms` — list waiting rooms
-- `POST /api/v1/rooms` — create room
+- `POST /api/v1/rooms` — create a friendly room (`mode: "friendly"`) or a ten-player ranked room (`mode: "ranked"`)
 - `POST /api/v1/rooms/join` — join by room code
 - `POST /api/v1/rooms/:code/ready` — set ready state
 - `POST /api/v1/rooms/:code/start` — owner starts a game after readiness checks
@@ -34,9 +35,7 @@ Never commit `.env`, database credentials, production JWT secrets, signing keys,
 
 ## Important integration status
 
-The existing Flutter lobby/game socket clients use a placeholder URL and mock mode. They must be updated in a separate, reviewed Flutter change to use the deployed HTTPS/WSS origin and the token-based protocol. Do not point a release build at a local phone-only address.
-
-This is a backend foundation, not a claim that all online Mafia gameplay is finished. Server-authoritative voting, night-action validation/resolution, phase timers, elimination, reconnection recovery, economy transactions, moderation, and end-to-end client integration still need to be completed before calling the online game production-ready. The game role-count policy also needs confirmation against the current in-app role distribution before release.
+Ranked room results are scored and persisted by the server: winners gain 25 rating points, losses lose 15 (with a zero floor), and each room/player result is unique. Ranked rooms require exactly ten players. Continue to verify the complete deployed client/backend flow before calling online play production-ready.
 
 ## Moderation and locked-lobby recording status
 

@@ -2,6 +2,7 @@ import 'package:mafia_radical/core/utils/fa_digits.dart';
 // lib/features/game/presentation/game_realtime_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/theme/radical_theme.dart';
 import '../domain/entities/game_phase.dart';
@@ -13,13 +14,9 @@ class GameRealtimeScreen extends ConsumerStatefulWidget {
   const GameRealtimeScreen({
     super.key,
     required this.roomId,
-    required this.playerId,
-    this.playerName = 'من',
   });
 
   final String roomId;
-  final String playerId;
-  final String playerName;
 
   @override
   ConsumerState<GameRealtimeScreen> createState() => _GameRealtimeScreenState();
@@ -30,11 +27,32 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(gameRealtimeProvider.notifier).join(
-            roomId: widget.roomId,
-            playerId: widget.playerId,
-          );
+      _connect();
     });
+  }
+
+  Future<void> _connect() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final token = prefs.getString('mafia_radical_access_token');
+      final playerId = prefs.getString('mafia_radical_player_id');
+      if (!mounted) return;
+      if (token == null || token.isEmpty || playerId == null || playerId.isEmpty) {
+        ref.read(gameRealtimeProvider.notifier).reportError(
+              'نشست ورود پیدا نشد؛ لطفاً دوباره وارد حساب شوید.',
+            );
+        return;
+      }
+      await ref.read(gameRealtimeProvider.notifier).join(
+            roomId: widget.roomId,
+            playerId: playerId,
+            token: token,
+          );
+    } catch (error) {
+      if (mounted) {
+        ref.read(gameRealtimeProvider.notifier).reportError(error.toString());
+      }
+    }
   }
 
   @override
@@ -90,10 +108,34 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
         children: [
           if (state.error != null) _errorBanner(state, controller),
           _phaseHeader(state),
+          if (state.ranked && state.ratingDelta != null)
+            _rankedResultBanner(state),
           if (state.myRole != null) _myRoleCard(state),
           Expanded(child: _playersList(state)),
           _actionBar(state, controller),
         ],
+      ),
+    );
+  }
+
+  Widget _rankedResultBanner(GameRealtimeState state) {
+    final delta = state.ratingDelta!;
+    final color = delta >= 0 ? Colors.greenAccent : Colors.redAccent;
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.45)),
+      ),
+      child: Text(
+        'نتیجه امتیازی: ${delta >= 0 ? '+' : ''}${faDigits(delta)} '
+        'امتیاز • مجموع ${faDigits(state.rating ?? 0)}'
+        '${state.league == null ? '' : ' • لیگ ${state.league}'}',
+        textAlign: TextAlign.center,
+        style: TextStyle(color: color, fontWeight: FontWeight.bold),
       ),
     );
   }

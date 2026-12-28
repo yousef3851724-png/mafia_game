@@ -111,7 +111,11 @@ class GameSocket {
           _handleEliminated(data);
           break;
         case 'error':
-          _errorCtrl.add(data['message'] as String? ?? 'خطای ناشناخته');
+          _errorCtrl.add(
+            data['message'] as String? ??
+                data['code'] as String? ??
+                'خطای ناشناخته',
+          );
           break;
         default:
           break;
@@ -172,6 +176,9 @@ class GameSocket {
 
     final myRoleStr = data['myRole'] as String?;
     final myRole = myRoleStr != null ? _parseRole(myRoleStr) : null;
+    final rankedResult = data['rankedResult'] is Map
+        ? Map<String, dynamic>.from(data['rankedResult'] as Map)
+        : null;
 
     final state = GameRealtimeState(
       phase: phase,
@@ -181,6 +188,11 @@ class GameSocket {
       myRole: myRole,
       myTarget: data['myTarget'] as String?,
       lastEvent: data['message'] as String?,
+      winner: data['winner'] as String?,
+      ranked: data['ranked'] as bool? ?? false,
+      ratingDelta: (rankedResult?['ratingDelta'] as num?)?.toInt(),
+      rating: (rankedResult?['rating'] as num?)?.toInt(),
+      league: rankedResult?['league'] as String?,
     );
 
     // ذخیره برای استفاده‌های بعدی

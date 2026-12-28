@@ -91,6 +91,11 @@ class GameRealtimeState extends Equatable {
 
   /// پیام خطا
   final String? error;
+  final String? winner;
+  final bool ranked;
+  final int? ratingDelta;
+  final int? rating;
+  final String? league;
 
   const GameRealtimeState({
     this.phase = GamePhase.lobby,
@@ -102,6 +107,11 @@ class GameRealtimeState extends Equatable {
     this.lastEvent,
     this.lastEliminated,
     this.error,
+    this.winner,
+    this.ranked = false,
+    this.ratingDelta,
+    this.rating,
+    this.league,
   });
 
   GameRealtimeState copyWith({
@@ -114,6 +124,11 @@ class GameRealtimeState extends Equatable {
     String? lastEvent,
     String? lastEliminated,
     String? error,
+    String? winner,
+    bool? ranked,
+    int? ratingDelta,
+    int? rating,
+    String? league,
     bool clearMyTarget = false,
     bool clearError = false,
   }) {
@@ -127,6 +142,11 @@ class GameRealtimeState extends Equatable {
       lastEvent: lastEvent ?? this.lastEvent,
       lastEliminated: lastEliminated ?? this.lastEliminated,
       error: clearError ? null : (error ?? this.error),
+      winner: winner ?? this.winner,
+      ranked: ranked ?? this.ranked,
+      ratingDelta: ratingDelta ?? this.ratingDelta,
+      rating: rating ?? this.rating,
+      league: league ?? this.league,
     );
   }
 
@@ -177,5 +197,10 @@ class GameRealtimeState extends Equatable {
         lastEvent,
         lastEliminated,
         error,
+        winner,
+        ranked,
+        ratingDelta,
+        rating,
+        league,
       ];
 }

@@ -40,9 +40,6 @@ class RadicalRoutes {
       '/pass-and-play/game/$scenarioId/$playerCount';
 }
 
-final String _sessionPlayerId =
-    'player_${DateTime.now().millisecondsSinceEpoch}';
-
 final GoRouter radicalRouter = GoRouter(
   initialLocation: RadicalRoutes.splash,
   debugLogDiagnostics: kDebugMode,
@@ -116,10 +113,7 @@ final GoRouter radicalRouter = GoRouter(
       name: 'game',
       builder: (context, state) {
         final roomId = state.pathParameters['roomId']!;
-        return GameRealtimeScreen(
-          roomId: roomId,
-          playerId: _sessionPlayerId,
-        );
+        return GameRealtimeScreen(roomId: roomId);
       },
     ),
   ],
