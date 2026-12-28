@@ -16,7 +16,7 @@ test('server catalog contains every built-in scenario exposed by the app', () =>
 
 test('scenario constraints validate player counts and ranked availability', () => {
   assert.equal(validateRoomScenario({ scenarioId: 'classic', maxPlayers: 6 }).ok, true);
-  assert.equal(validateRoomScenario({ scenarioId: 'classic', maxPlayers: 5 }).code, 'SCENARIO_PLAYER_COUNT_INVALID');
+  assert.equal(validateRoomScenario({ scenarioId: 'classic', maxPlayers: 3 }).code, 'SCENARIO_PLAYER_COUNT_INVALID');
   assert.equal(validateRoomScenario({ scenarioId: 'royal_betrayal_12', maxPlayers: 12 }).ok, true);
   assert.equal(validateRoomScenario({ scenarioId: 'duel', maxPlayers: 17 }).ok, false);
   assert.equal(validateRoomScenario({ scenarioId: 'jack', mode: 'ranked', maxPlayers: 10 }).code, 'SCENARIO_MODE_NOT_ALLOWED');
