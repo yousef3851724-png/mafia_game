@@ -71,6 +71,30 @@ async function appendEvent(client, roomId, actorId, eventType, payload = {}) {
   );
 }
 
+async function recordRankedMatch(client, roomId, state) {
+  if (!state?.winner || !['mafia', 'town'].includes(state.winner) || state.mode !== 'ranked') return;
+  for (const entry of (Array.isArray(state.roles) ? state.roles : [])) {
+    if (!entry || typeof entry.playerId !== 'string') continue;
+    const playerTeam = entry.role === 'mafia' ? 'mafia' : 'town';
+    if (!['mafia', 'town', 'doctor', 'detective', 'citizen'].includes(entry.role)) continue;
+    const won = playerTeam === state.winner;
+    const delta = won ? 25 : -15;
+    const updated = await client.query(
+      `UPDATE players SET ranked_points = GREATEST(0, ranked_points + $2),
+       ranked_games = ranked_games + 1,
+       ranked_wins = ranked_wins + CASE WHEN $3 THEN 1 ELSE 0 END,
+       updated_at = NOW() WHERE id = $1 RETURNING ranked_points`,
+      [entry.playerId, delta, won]
+    );
+    if (!updated.rowCount) continue;
+    await client.query(
+      `INSERT INTO ranked_match_results(room_id, player_id, scenario_id, winner, player_team, points_delta, points_after)
+       VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (room_id, player_id) DO NOTHING`,
+      [roomId, entry.playerId, state.scenarioId || 'classic', state.winner, playerTeam, delta, updated.rows[0].ranked_points]
+    );
+  }
+}
+
 
 app.post('/api/v1/ai/assistant', auth, aiLimiter, async (req, res) => {
   if (req.auth.isGuest) return fail(res, 403, 'GUEST_FEATURE_RESTRICTED', 'دستیار هوش مصنوعی برای حساب مهمان فعال نیست.');
@@ -193,6 +217,28 @@ app.get('/api/v1/me', auth, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+app.get('/api/v1/leaderboard', auth, async (req, res, next) => {
+  try {
+    const input = z.object({ limit: z.coerce.number().int().min(1).max(100).default(50) }).safeParse(req.query);
+    if (!input.success) return fail(res, 400, 'VALIDATION_ERROR', 'تعداد ردیف‌های جدول معتبر نیست.');
+    const result = await pool.query(
+      `SELECT id, username, level, ranked_points, ranked_games, ranked_wins,
+       CASE WHEN ranked_games = 0 THEN 0 ELSE ROUND(ranked_wins::numeric * 100 / ranked_games)::int END AS win_rate
+       FROM players WHERE is_guest = FALSE
+       ORDER BY ranked_points DESC, ranked_wins DESC, ranked_games ASC, created_at ASC LIMIT $1`,
+      [input.data.limit]
+    );
+    const mine = await pool.query('SELECT ranked_points, ranked_games, ranked_wins FROM players WHERE id = $1', [req.auth.sub]);
+    res.json({
+      leaderboard: result.rows.map((row, index) => ({
+        rank: index + 1, playerId: row.id, username: row.username, level: row.level,
+        points: row.ranked_points, games: row.ranked_games, wins: row.ranked_wins, winRate: row.win_rate
+      })),
+      me: mine.rows[0] || null
+    });
+  } catch (error) { next(error); }
+});
+
 app.get('/api/v1/scenarios', auth, (_req, res) => {
   res.json({ scenarios: Object.entries(SCENARIOS).map(([id, item]) => ({ id, title: item.title, minPlayers: item.minPlayers, maxPlayers: item.maxPlayers, modes: item.modes, availableOnline: item.engine === 'classic' })) });
 });
@@ -219,6 +265,7 @@ app.post('/api/v1/rooms', auth, async (req, res, next) => {
   try {
     const input = z.object({ scenarioId: z.string().trim().min(1).max(64).default('classic'), mode: z.enum(['friendly', 'ranked']).default('friendly'), maxPlayers: z.number().int().min(4).max(20).default(20) }).safeParse(req.body || {});
     if (!input.success) return fail(res, 400, 'VALIDATION_ERROR', 'تنظیمات اتاق معتبر نیست.');
+    if (input.data.mode === 'ranked' && req.auth.isGuest) return fail(res, 403, 'RANKED_ACCOUNT_REQUIRED', 'برای بازی امتیازی باید با حساب کاربری ثبت‌شده وارد شوید.');
     const scenarioCheck = validateRoomScenario(input.data);
     if (!scenarioCheck.ok) return fail(res, 400, scenarioCheck.code, 'سناریو یا ظرفیت انتخاب‌شده معتبر نیست یا هنوز برای بازی آنلاین آماده نشده است.');
     const roomId = crypto.randomUUID();
@@ -245,6 +292,7 @@ app.post('/api/v1/rooms/join', auth, async (req, res, next) => {
       const found = await client.query('SELECT * FROM game_rooms WHERE code = $1 FOR UPDATE', [input.data.code]);
       const room = found.rows[0];
       if (!room || room.status !== 'waiting') return { error: 'ROOM_UNAVAILABLE' };
+      if (room.settings?.mode === 'ranked' && req.auth.isGuest) return { error: 'RANKED_ACCOUNT_REQUIRED' };
       const existing = await client.query('SELECT 1 FROM room_players WHERE room_id = $1 AND player_id = $2', [room.id, req.auth.sub]);
       if (existing.rowCount) return { roomId: room.id, code: room.code };
       const count = await client.query('SELECT COUNT(*)::int AS count FROM room_players WHERE room_id = $1', [room.id]);
@@ -259,6 +307,7 @@ app.post('/api/v1/rooms/join', auth, async (req, res, next) => {
     });
     if (result.error === 'ROOM_UNAVAILABLE') return fail(res, 404, result.error, 'اتاق پیدا نشد یا دیگر پذیرای بازیکن نیست.');
     if (result.error === 'ROOM_FULL') return fail(res, 409, result.error, 'ظرفیت اتاق تکمیل است.');
+    if (result.error === 'RANKED_ACCOUNT_REQUIRED') return fail(res, 403, result.error, 'برای ورود به اتاق امتیازی باید حساب کاربری ثبت‌شده داشته باشید.');
     return res.json({ room: result });
   } catch (error) { next(error); }
 });
@@ -439,6 +488,7 @@ const phaseTicker = setInterval(async () => {
         await appendEvent(client, item.id, null, 'phase_advanced', {
           phase: advanced.state.phase, round: advanced.state.round, winner: advanced.state.winner || null
         });
+        if (advanced.state.winner) await recordRankedMatch(client, item.id, advanced.state);
         return advanced;
       });
       if (result) {
@@ -564,6 +614,7 @@ wss.on('connection', async ws => {
             phase: outcome.state.phase,
             round: outcome.state.round
           });
+          if (outcome.state.winner) await recordRankedMatch(client, ws.roomId, outcome.state);
           return outcome;
         });
         if (result.error) return send(ws, { type: 'error', code: result.error });
