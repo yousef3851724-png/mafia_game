@@ -173,13 +173,16 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
                 const SizedBox(height: 8),
                 if (_scenarios.isNotEmpty) ...[
                   Text('ظرفیت اتاق: $_maxPlayers نفر'),
-                  Slider(
-                    value: _maxPlayers.toDouble(),
-                    min: (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['minPlayers'] as num).toDouble(),
-                    max: (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['maxPlayers'] as num).toDouble(),
-                    divisions: ((_scenarios.firstWhere((item) => item['id'] == _scenarioId)['maxPlayers'] as num).toInt() - (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['minPlayers'] as num).toInt()).clamp(1, 100),
-                    onChanged: _busy ? null : (value) => setState(() => _maxPlayers = value.round()),
-                  ),
+                  if ((_scenarios.firstWhere((item) => item['id'] == _scenarioId)['maxPlayers'] as num) >
+                      (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['minPlayers'] as num))
+                    Slider(
+                      value: _maxPlayers.toDouble(),
+                      min: (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['minPlayers'] as num).toDouble(),
+                      max: (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['maxPlayers'] as num).toDouble(),
+                      divisions: ( _scenarios.firstWhere((item) => item['id'] == _scenarioId)['maxPlayers'] as num).toInt() -
+                          (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['minPlayers'] as num).toInt(),
+                      onChanged: _busy ? null : (value) => setState(() => _maxPlayers = value.round()),
+                    ),
                   if (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['availableOnline'] != true)
                     const Text('موتور آنلاین این سناریو هنوز تکمیل نشده؛ فعلاً اتاق ساخته می‌شود اما شروع بازی غیرفعال خواهد بود.', style: TextStyle(color: Colors.orangeAccent)),
                 ],
