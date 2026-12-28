@@ -330,7 +330,7 @@ app.get('/api/v1/rooms/:code/state', auth, async (req, res, next) => {
   try {
     const code = roomCodeSchema.safeParse(req.params.code);
     if (!code.success) return fail(res, 400, 'VALIDATION_ERROR', 'کد اتاق معتبر نیست.');
-    const roomResult = await pool.query('SELECT id, status, game_state, version FROM game_rooms WHERE code = $1', [code.data]);
+    const roomResult = await pool.query('SELECT id, status, settings, game_state, version FROM game_rooms WHERE code = $1', [code.data]);
     const room = roomResult.rows[0];
     if (!room) return fail(res, 404, 'ROOM_NOT_FOUND', 'اتاق پیدا نشد.');
     const member = await pool.query('SELECT 1 FROM room_players WHERE room_id = $1 AND player_id = $2', [room.id, req.auth.sub]);
