@@ -98,6 +98,7 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
       final data = await _request('GET', '/api/v1/leaderboard?limit=20');
       final entries = data['leaderboard'];
       if (entries is! List) throw Exception('جدول رتبه‌بندی معتبر نیست.');
+      final myStats = data['me'] is Map ? Map<String, dynamic>.from(data['me'] as Map) : null;
       if (!mounted) return;
       await showDialog<void>(
         context: context,
@@ -107,7 +108,19 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
             title: const Text('جدول امتیازات'),
             content: SizedBox(
               width: double.maxFinite,
-              child: entries.isEmpty
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (myStats != null)
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.emoji_events),
+                        title: Text('امتیاز شما: ${myStats['ranked_points'] ?? 1000}'),
+                        subtitle: Text('بازی: ${myStats['ranked_games'] ?? 0} • برد: ${myStats['ranked_wins'] ?? 0}'),
+                      ),
+                    ),
+                  Flexible(
+                    child: entries.isEmpty
                   ? const Text('هنوز نتیجه‌ای ثبت نشده است.')
                   : ListView.separated(
                       shrinkWrap: true,
@@ -123,6 +136,9 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
                         );
                       },
                     ),
+                  ),
+                ],
+              ),
             ),
             actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('بستن'))],
           ),
