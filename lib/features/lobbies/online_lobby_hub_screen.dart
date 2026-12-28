@@ -152,11 +152,14 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
                 const SizedBox(height: 8),
                 const Text('اتاق‌ها از سرور دریافت می‌شوند و بازیکنان با گوشی‌های جداگانه متصل می‌شوند.', style: TextStyle(color: RadicalTheme.smoke)),
                 const SizedBox(height: 12),
+                const Text('فعلاً فقط سناریوی کلاسیک امکان شروع بازی آنلاین دارد؛ سایر سناریوها پس از تکمیل موتور اختصاصی فعال می‌شوند.', style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+                const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
                   value: _scenarioId,
                   decoration: const InputDecoration(labelText: 'سناریوی اتاق'),
                   items: _scenarios.map((scenario) => DropdownMenuItem<String>(
                     value: scenario['id'] as String,
+                    enabled: scenario['availableOnline'] == true,
                     child: Text('${scenario['title']}${scenario['availableOnline'] == true ? '' : ' • به‌زودی'}'),
                   )).toList(),
                   onChanged: _busy ? null : (value) {
