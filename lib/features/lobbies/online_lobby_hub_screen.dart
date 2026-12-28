@@ -25,6 +25,10 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
   bool _busy = false;
   String? _error;
   List<Map<String, dynamic>> _rooms = const [];
+  List<Map<String, dynamic>> _scenarios = const [];
+  String _scenarioId = 'classic';
+  String _mode = 'friendly';
+  int _maxPlayers = 10;
 
   @override
   void initState() {
@@ -71,10 +75,17 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
     if (_busy) return;
     setState(() { _busy = true; _error = null; });
     try {
+      final scenariosData = await _request('GET', '/api/v1/scenarios');
+      final scenarioList = scenariosData['scenarios'];
+      if (scenarioList is! List) throw Exception('فهرست سناریوها معتبر نیست.');
       final data = await _request('GET', '/api/v1/rooms');
       final list = data['rooms'];
       if (list is! List) throw Exception('فهرست اتاق‌ها معتبر نیست.');
-      if (mounted) setState(() => _rooms = list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList());
+      if (mounted) setState(() {
+        _rooms = list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        _scenarios = scenarioList.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).where((e) => e['id'] != 'custom').toList();
+        if (!_scenarios.any((e) => e['id'] == _scenarioId)) _scenarioId = 'classic';
+      });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -82,9 +93,67 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
     }
   }
 
+  Future<void> _showLeaderboard() async {
+    await _run(() async {
+      final data = await _request('GET', '/api/v1/leaderboard?limit=20');
+      final entries = data['leaderboard'];
+      if (entries is! List) throw Exception('جدول رتبه‌بندی معتبر نیست.');
+      final myStats = data['me'] is Map ? Map<String, dynamic>.from(data['me'] as Map) : null;
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('جدول امتیازات'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (myStats != null)
+                    Card(
+                      child: ListTile(
+                        leading: const Icon(Icons.emoji_events),
+                        title: Text('امتیاز شما: ${myStats['ranked_points'] ?? 1000}'),
+                        subtitle: Text('بازی: ${myStats['ranked_games'] ?? 0} • برد: ${myStats['ranked_wins'] ?? 0}'),
+                      ),
+                    ),
+                  Flexible(
+                    child: entries.isEmpty
+                  ? const Text('هنوز نتیجه‌ای ثبت نشده است.')
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: entries.length,
+                      separatorBuilder: (_, __) => const Divider(),
+                      itemBuilder: (_, index) {
+                        final item = Map<String, dynamic>.from(entries[index] as Map);
+                        return ListTile(
+                          leading: CircleAvatar(child: Text('${item['rank']}')),
+                          title: Text('${item['username']}'),
+                          subtitle: Text('برد: ${item['wins']} از ${item['games']} • نرخ برد: ${item['winRate']}٪'),
+                          trailing: Text('${item['points']} امتیاز', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('بستن'))],
+          ),
+        ),
+      );
+    });
+  }
+
   Future<void> _createRoom() async {
     await _run(() async {
-      final data = await _request('POST', '/api/v1/rooms', body: {'maxPlayers': 20});
+      final data = await _request('POST', '/api/v1/rooms', body: {
+        'maxPlayers': _maxPlayers,
+        'scenarioId': _scenarioId,
+        'mode': _mode,
+      });
       final room = data['room'];
       if (room is! Map || room['code'] is! String) throw Exception('سرور کد اتاق برنگرداند.');
       await _openRoom(room['code'] as String);
@@ -137,6 +206,65 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
                 const Text('اتصال به سرور Mafia Radical', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
                 const SizedBox(height: 8),
                 const Text('اتاق‌ها از سرور دریافت می‌شوند و بازیکنان با گوشی‌های جداگانه متصل می‌شوند.', style: TextStyle(color: RadicalTheme.smoke)),
+                const SizedBox(height: 12),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'friendly', label: Text('دوستانه'), icon: Icon(Icons.groups)),
+                    ButtonSegment(value: 'ranked', label: Text('امتیازی'), icon: Icon(Icons.emoji_events)),
+                  ],
+                  selected: {_mode},
+                  onSelectionChanged: _busy ? null : (selection) => setState(() => _mode = selection.first),
+                ),
+                if (_mode == 'ranked')
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('در حالت امتیازی فقط حساب ثبت‌شده مجاز است. برد: +۲۵ و باخت: ۱۵- امتیاز.', style: TextStyle(color: RadicalTheme.goldBright, fontSize: 12)),
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _busy ? null : _showLeaderboard,
+                    icon: const Icon(Icons.leaderboard),
+                    label: const Text('جدول رتبه‌بندی'),
+                  ),
+                ),
+                const Text('فعلاً فقط سناریوی کلاسیک امکان شروع بازی آنلاین دارد؛ سایر سناریوها پس از تکمیل موتور اختصاصی فعال می‌شوند.', style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String>(
+                  value: _scenarioId,
+                  decoration: const InputDecoration(labelText: 'سناریوی اتاق'),
+                  items: _scenarios.map((scenario) => DropdownMenuItem<String>(
+                    value: scenario['id'] as String,
+                    enabled: scenario['availableOnline'] == true,
+                    child: Text('${scenario['title']}${scenario['availableOnline'] == true ? '' : ' • به‌زودی'}'),
+                  )).toList(),
+                  onChanged: _busy ? null : (value) {
+                    if (value == null) return;
+                    final selected = _scenarios.firstWhere((item) => item['id'] == value);
+                    setState(() {
+                      _scenarioId = value;
+                      final min = (selected['minPlayers'] as num).toInt();
+                      final max = (selected['maxPlayers'] as num).toInt();
+                      _maxPlayers = _maxPlayers.clamp(min, max).toInt();
+                    });
+                  },
+                ),
+                const SizedBox(height: 8),
+                if (_scenarios.isNotEmpty) ...[
+                  Text('ظرفیت اتاق: $_maxPlayers نفر'),
+                  if ((_scenarios.firstWhere((item) => item['id'] == _scenarioId)['maxPlayers'] as num) >
+                      (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['minPlayers'] as num))
+                    Slider(
+                      value: _maxPlayers.toDouble(),
+                      min: (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['minPlayers'] as num).toDouble(),
+                      max: (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['maxPlayers'] as num).toDouble(),
+                      divisions: ( _scenarios.firstWhere((item) => item['id'] == _scenarioId)['maxPlayers'] as num).toInt() -
+                          (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['minPlayers'] as num).toInt(),
+                      onChanged: _busy ? null : (value) => setState(() => _maxPlayers = value.round()),
+                    ),
+                  if (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['availableOnline'] != true)
+                    const Text('موتور آنلاین این سناریو هنوز تکمیل نشده؛ فعلاً اتاق ساخته می‌شود اما شروع بازی غیرفعال خواهد بود.', style: TextStyle(color: Colors.orangeAccent)),
+                ],
                 const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: _busy ? null : _createRoom,
@@ -168,7 +296,7 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
               color: RadicalTheme.panel,
               child: ListTile(
                 title: Text('اتاق ${room['code'] ?? '—'}'),
-                subtitle: Text('${room['playerCount'] ?? 0} / ${room['maxPlayers'] ?? 0} بازیکن • میزبان: ${room['ownerName'] ?? '—'}'),
+                subtitle: Text('${room['scenarioTitle'] ?? 'کلاسیک'} • ${room['playerCount'] ?? 0} / ${room['maxPlayers'] ?? 0} بازیکن • میزبان: ${room['ownerName'] ?? '—'}'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: _busy ? null : () { _roomCode.text = (room['code'] ?? '').toString(); _joinRoom(); },
               ),

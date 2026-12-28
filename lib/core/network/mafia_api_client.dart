@@ -73,6 +73,15 @@ class MafiaApiClient {
   Future<Map<String, dynamic>> me() =>
       _request('GET', '/api/v1/me', authenticated: true);
 
+  Future<List<Map<String, dynamic>>> listScenarios() async {
+    final result = await _request('GET', '/api/v1/scenarios', authenticated: true);
+    final scenarios = result['scenarios'];
+    if (scenarios is! List) {
+      throw const MafiaApiException('INVALID_RESPONSE', 'فهرست سناریوها معتبر نیست.');
+    }
+    return scenarios.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
+  }
+
   Future<List<Map<String, dynamic>>> listRooms() async {
     final result = await _request('GET', '/api/v1/rooms', authenticated: true);
     final rooms = result['rooms'];
@@ -82,12 +91,16 @@ class MafiaApiClient {
     return rooms.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList();
   }
 
-  Future<Map<String, dynamic>> createRoom({int maxPlayers = 20}) async {
+  Future<Map<String, dynamic>> createRoom({
+    int maxPlayers = 20,
+    String scenarioId = 'classic',
+    String mode = 'friendly',
+  }) async {
     if (maxPlayers < 4 || maxPlayers > 20) {
       throw const MafiaApiException('INVALID_ARGUMENT', 'ظرفیت لابی باید بین ۴ تا ۲۰ نفر باشد.');
     }
     return _request('POST', '/api/v1/rooms',
-        authenticated: true, body: {'maxPlayers': maxPlayers});
+        authenticated: true, body: {'maxPlayers': maxPlayers, 'scenarioId': scenarioId, 'mode': mode});
   }
 
   Future<Map<String, dynamic>> joinRoom(String code) =>

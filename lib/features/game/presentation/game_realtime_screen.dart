@@ -38,8 +38,9 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
   Future<void> _connectToOnlineGame() async {
     final prefs = await SharedPreferences.getInstance();
     final token = prefs.getString('mafia_radical_access_token');
+    final playerId = prefs.getString('mafia_radical_player_id');
     if (!mounted) return;
-    if (token == null || token.isEmpty) {
+    if (token == null || token.isEmpty || playerId == null || playerId.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text('نشست ورود معتبر نیست؛ برای اتصال به بازی دوباره وارد حساب شوید.'),
@@ -50,7 +51,7 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
 
     await ref.read(gameRealtimeProvider.notifier).join(
       roomId: widget.roomId,
-      playerId: widget.playerId,
+      playerId: playerId,
       token: token,
     );
   }
