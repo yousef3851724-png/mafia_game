@@ -15,6 +15,7 @@ const { createDatabase, withTransaction } = require('./db');
 const { signAccessToken, verifyAccessToken, requireAuth } = require('./security');
 const { assignRoles } = require('./game-rules');
 const { SCENARIOS, validateRoomScenario } = require('./scenario-catalog');
+const { rankedPointsDelta } = require('./ranked-scoring');
 const { startGameState, applyGameAction, advanceExpiredPhase } = require('./game-session');
 const { createModerationRouter } = require('./moderation');
 const { createPaymentsRouter } = require('./payments');
@@ -75,10 +76,10 @@ async function recordRankedMatch(client, roomId, state) {
   if (!state?.winner || !['mafia', 'town'].includes(state.winner) || state.mode !== 'ranked') return;
   for (const entry of (Array.isArray(state.roles) ? state.roles : [])) {
     if (!entry || typeof entry.playerId !== 'string') continue;
-    const playerTeam = entry.role === 'mafia' ? 'mafia' : 'town';
     if (!['mafia', 'town', 'doctor', 'detective', 'citizen'].includes(entry.role)) continue;
+    const playerTeam = entry.role === 'mafia' ? 'mafia' : 'town';
     const won = playerTeam === state.winner;
-    const delta = won ? 25 : -15;
+    const delta = rankedPointsDelta(entry.role, state.winner);
     const existing = await client.query(
       'SELECT 1 FROM ranked_match_results WHERE room_id = $1 AND player_id = $2',
       [roomId, entry.playerId]
