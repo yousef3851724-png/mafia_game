@@ -27,6 +27,7 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
   List<Map<String, dynamic>> _rooms = const [];
   List<Map<String, dynamic>> _scenarios = const [];
   String _scenarioId = 'classic';
+  String _mode = 'friendly';
   int _maxPlayers = 10;
 
   @override
@@ -92,12 +93,50 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
     }
   }
 
+  Future<void> _showLeaderboard() async {
+    await _run(() async {
+      final data = await _request('GET', '/api/v1/leaderboard?limit=20');
+      final entries = data['leaderboard'];
+      if (entries is! List) throw Exception('جدول رتبه‌بندی معتبر نیست.');
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => Directionality(
+          textDirection: TextDirection.rtl,
+          child: AlertDialog(
+            title: const Text('جدول امتیازات'),
+            content: SizedBox(
+              width: double.maxFinite,
+              child: entries.isEmpty
+                  ? const Text('هنوز نتیجه‌ای ثبت نشده است.')
+                  : ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: entries.length,
+                      separatorBuilder: (_, __) => const Divider(),
+                      itemBuilder: (_, index) {
+                        final item = Map<String, dynamic>.from(entries[index] as Map);
+                        return ListTile(
+                          leading: CircleAvatar(child: Text('${item['rank']}')),
+                          title: Text('${item['username']}'),
+                          subtitle: Text('برد: ${item['wins']} از ${item['games']} • نرخ برد: ${item['winRate']}٪'),
+                          trailing: Text('${item['points']} امتیاز', style: const TextStyle(fontWeight: FontWeight.bold)),
+                        );
+                      },
+                    ),
+            ),
+            actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('بستن'))],
+          ),
+        ),
+      );
+    });
+  }
+
   Future<void> _createRoom() async {
     await _run(() async {
       final data = await _request('POST', '/api/v1/rooms', body: {
         'maxPlayers': _maxPlayers,
         'scenarioId': _scenarioId,
-        'mode': 'friendly',
+        'mode': _mode,
       });
       final room = data['room'];
       if (room is! Map || room['code'] is! String) throw Exception('سرور کد اتاق برنگرداند.');
@@ -152,6 +191,27 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
                 const SizedBox(height: 8),
                 const Text('اتاق‌ها از سرور دریافت می‌شوند و بازیکنان با گوشی‌های جداگانه متصل می‌شوند.', style: TextStyle(color: RadicalTheme.smoke)),
                 const SizedBox(height: 12),
+                SegmentedButton<String>(
+                  segments: const [
+                    ButtonSegment(value: 'friendly', label: Text('دوستانه'), icon: Icon(Icons.groups)),
+                    ButtonSegment(value: 'ranked', label: Text('امتیازی'), icon: Icon(Icons.emoji_events)),
+                  ],
+                  selected: {_mode},
+                  onSelectionChanged: _busy ? null : (selection) => setState(() => _mode = selection.first),
+                ),
+                if (_mode == 'ranked')
+                  const Padding(
+                    padding: EdgeInsets.only(top: 8),
+                    child: Text('در حالت امتیازی فقط حساب ثبت‌شده مجاز است. برد: +۲۵ و باخت: ۱۵- امتیاز.', style: TextStyle(color: RadicalTheme.goldBright, fontSize: 12)),
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: _busy ? null : _showLeaderboard,
+                    icon: const Icon(Icons.leaderboard),
+                    label: const Text('جدول رتبه‌بندی'),
+                  ),
+                ),
                 const Text('فعلاً فقط سناریوی کلاسیک امکان شروع بازی آنلاین دارد؛ سایر سناریوها پس از تکمیل موتور اختصاصی فعال می‌شوند.', style: TextStyle(color: Colors.orangeAccent, fontSize: 12)),
                 const SizedBox(height: 8),
                 DropdownButtonFormField<String>(
