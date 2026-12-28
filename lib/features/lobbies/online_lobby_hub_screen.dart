@@ -25,6 +25,9 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
   bool _busy = false;
   String? _error;
   List<Map<String, dynamic>> _rooms = const [];
+  List<Map<String, dynamic>> _scenarios = const [];
+  String _scenarioId = 'classic';
+  int _maxPlayers = 10;
 
   @override
   void initState() {
@@ -71,10 +74,17 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
     if (_busy) return;
     setState(() { _busy = true; _error = null; });
     try {
+      final scenariosData = await _request('GET', '/api/v1/scenarios');
+      final scenarioList = scenariosData['scenarios'];
+      if (scenarioList is! List) throw Exception('فهرست سناریوها معتبر نیست.');
       final data = await _request('GET', '/api/v1/rooms');
       final list = data['rooms'];
       if (list is! List) throw Exception('فهرست اتاق‌ها معتبر نیست.');
-      if (mounted) setState(() => _rooms = list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList());
+      if (mounted) setState(() {
+        _rooms = list.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList();
+        _scenarios = scenarioList.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).where((e) => e['id'] != 'custom').toList();
+        if (!_scenarios.any((e) => e['id'] == _scenarioId)) _scenarioId = 'classic';
+      });
     } catch (e) {
       if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
     } finally {
@@ -84,7 +94,11 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
 
   Future<void> _createRoom() async {
     await _run(() async {
-      final data = await _request('POST', '/api/v1/rooms', body: {'maxPlayers': 20});
+      final data = await _request('POST', '/api/v1/rooms', body: {
+        'maxPlayers': _maxPlayers,
+        'scenarioId': _scenarioId,
+        'mode': 'friendly',
+      });
       final room = data['room'];
       if (room is! Map || room['code'] is! String) throw Exception('سرور کد اتاق برنگرداند.');
       await _openRoom(room['code'] as String);
@@ -137,6 +151,38 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
                 const Text('اتصال به سرور Mafia Radical', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 17)),
                 const SizedBox(height: 8),
                 const Text('اتاق‌ها از سرور دریافت می‌شوند و بازیکنان با گوشی‌های جداگانه متصل می‌شوند.', style: TextStyle(color: RadicalTheme.smoke)),
+                const SizedBox(height: 12),
+                DropdownButtonFormField<String>(
+                  value: _scenarioId,
+                  decoration: const InputDecoration(labelText: 'سناریوی اتاق'),
+                  items: _scenarios.map((scenario) => DropdownMenuItem<String>(
+                    value: scenario['id'] as String,
+                    child: Text('${scenario['title']}${scenario['availableOnline'] == true ? '' : ' • به‌زودی'}'),
+                  )).toList(),
+                  onChanged: _busy ? null : (value) {
+                    if (value == null) return;
+                    final selected = _scenarios.firstWhere((item) => item['id'] == value);
+                    setState(() {
+                      _scenarioId = value;
+                      final min = (selected['minPlayers'] as num).toInt();
+                      final max = (selected['maxPlayers'] as num).toInt();
+                      _maxPlayers = _maxPlayers.clamp(min, max).toInt();
+                    });
+                  },
+                ),
+                const SizedBox(height: 8),
+                if (_scenarios.isNotEmpty) ...[
+                  Text('ظرفیت اتاق: $_maxPlayers نفر'),
+                  Slider(
+                    value: _maxPlayers.toDouble(),
+                    min: (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['minPlayers'] as num).toDouble(),
+                    max: (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['maxPlayers'] as num).toDouble(),
+                    divisions: ((_scenarios.firstWhere((item) => item['id'] == _scenarioId)['maxPlayers'] as num).toInt() - (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['minPlayers'] as num).toInt()).clamp(1, 100),
+                    onChanged: _busy ? null : (value) => setState(() => _maxPlayers = value.round()),
+                  ),
+                  if (_scenarios.firstWhere((item) => item['id'] == _scenarioId)['availableOnline'] != true)
+                    const Text('موتور آنلاین این سناریو هنوز تکمیل نشده؛ فعلاً اتاق ساخته می‌شود اما شروع بازی غیرفعال خواهد بود.', style: TextStyle(color: Colors.orangeAccent)),
+                ],
                 const SizedBox(height: 14),
                 FilledButton.icon(
                   onPressed: _busy ? null : _createRoom,
@@ -168,7 +214,7 @@ class _OnlineLobbyHubScreenState extends State<OnlineLobbyHubScreen> {
               color: RadicalTheme.panel,
               child: ListTile(
                 title: Text('اتاق ${room['code'] ?? '—'}'),
-                subtitle: Text('${room['playerCount'] ?? 0} / ${room['maxPlayers'] ?? 0} بازیکن • میزبان: ${room['ownerName'] ?? '—'}'),
+                subtitle: Text('${room['scenarioTitle'] ?? 'کلاسیک'} • ${room['playerCount'] ?? 0} / ${room['maxPlayers'] ?? 0} بازیکن • میزبان: ${room['ownerName'] ?? '—'}'),
                 trailing: const Icon(Icons.chevron_left),
                 onTap: _busy ? null : () { _roomCode.text = (room['code'] ?? '').toString(); _joinRoom(); },
               ),
