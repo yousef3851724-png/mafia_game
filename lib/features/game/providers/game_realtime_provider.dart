@@ -22,7 +22,7 @@ final gameRealtimeProvider =
     StateNotifierProvider.autoDispose<
         GameRealtimeController,
         GameRealtimeState>(
-  (ref) => GameRealtimeController(),
+  (_) => GameRealtimeController(),
 );
 
 class GameRealtimeController extends StateNotifier<GameRealtimeState> {
