@@ -1,7 +1,7 @@
 'use strict';
 
 const SCENARIOS = Object.freeze({
-  classic: { title: 'کلاسیک', minPlayers: 6, maxPlayers: 20, modes: ['friendly'], engine: 'classic' },
+  classic: { title: 'کلاسیک', minPlayers: 4, maxPlayers: 20, modes: ['friendly', 'ranked'], engine: 'classic' },
   jack: { title: 'جک', minPlayers: 8, maxPlayers: 20, modes: ['friendly'], engine: null },
   joker: { title: 'جوکر', minPlayers: 8, maxPlayers: 20, modes: ['friendly'], engine: null },
   prosecutor: { title: 'دادستان', minPlayers: 8, maxPlayers: 20, modes: ['friendly'], engine: null },
