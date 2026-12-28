@@ -79,6 +79,11 @@ async function recordRankedMatch(client, roomId, state) {
     if (!['mafia', 'town', 'doctor', 'detective', 'citizen'].includes(entry.role)) continue;
     const won = playerTeam === state.winner;
     const delta = won ? 25 : -15;
+    const existing = await client.query(
+      'SELECT 1 FROM ranked_match_results WHERE room_id = $1 AND player_id = $2',
+      [roomId, entry.playerId]
+    );
+    if (existing.rowCount) continue;
     const updated = await client.query(
       `UPDATE players SET ranked_points = GREATEST(0, ranked_points + $2),
        ranked_games = ranked_games + 1,
@@ -89,7 +94,7 @@ async function recordRankedMatch(client, roomId, state) {
     if (!updated.rowCount) continue;
     await client.query(
       `INSERT INTO ranked_match_results(room_id, player_id, scenario_id, winner, player_team, points_delta, points_after)
-       VALUES ($1,$2,$3,$4,$5,$6,$7) ON CONFLICT (room_id, player_id) DO NOTHING`,
+       VALUES ($1,$2,$3,$4,$5,$6,$7)`,
       [roomId, entry.playerId, state.scenarioId || 'classic', state.winner, playerTeam, delta, updated.rows[0].ranked_points]
     );
   }
