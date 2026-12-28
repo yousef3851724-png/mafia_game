@@ -29,8 +29,9 @@ const _apiBase = String.fromEnvironment('API_BASE_URL', defaultValue: String.fro
 
 class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
   String? _token;
-  String? _playerId;
   bool _starting = false;
+  String _scenarioTitle = 'در حال دریافت سناریو...';
+  int? _roomCapacity;
 
   @override
   void initState() {
@@ -48,12 +49,43 @@ class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
       return;
     }
     _token = token;
-    _playerId = playerId;
+    await _loadRoomDetails(token);
     await ref.read(lobbyRealtimeProvider.notifier).join(
       roomId: widget.roomId,
       playerId: playerId,
       token: token,
     );
+  }
+
+  Future<void> _loadRoomDetails(String token) async {
+    try {
+      final response = await http.get(
+        Uri.parse('$_apiBase/api/v1/rooms/${Uri.encodeComponent(widget.roomId)}/state'),
+        headers: {'Authorization': 'Bearer $token', 'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 15));
+      if (response.statusCode < 200 || response.statusCode >= 300) return;
+      final decoded = jsonDecode(response.body);
+      if (decoded is! Map) return;
+      final room = decoded['room'];
+      if (room is! Map || !mounted) return;
+      const titles = <String, String>{
+        'classic': 'کلاسیک', 'jack': 'جک', 'joker': 'جوکر',
+        'prosecutor': 'دادستان', 'zombie_20': 'زامبی ۲۰ نفره',
+        'hunter_15_20': 'شکارچی', 'royal_betrayal_12': 'پادشاهی خیانت',
+        'serial_killer': 'قاتل مستقل', 'godfather': 'پدرخوانده',
+        'guardian': 'محافظ', 'mayor': 'شهردار', 'sniper': 'تک‌تیرانداز',
+        'psychologist': 'روانشناس', 'duel': 'دوئل',
+        'investigator_10': 'بازپرس', 'commando_10': 'تکاور',
+        'negotiator_10': 'مذاکره', 'custom': 'سناریوی دست‌ساز',
+      };
+      final id = room['scenarioId']?.toString() ?? 'classic';
+      setState(() {
+        _scenarioTitle = titles[id] ?? id;
+        _roomCapacity = (room['maxPlayers'] as num?)?.toInt();
+      });
+    } catch (_) {
+      if (mounted) setState(() => _scenarioTitle = 'سناریوی اتاق');
+    }
   }
 
   Future<void> _startOnlineGame() async {
@@ -96,6 +128,15 @@ class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
       ),
       body: Column(
         children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            color: RadicalTheme.panel3,
+            child: Text(
+              'سناریو: $_scenarioTitle${_roomCapacity == null ? '' : ' • ظرفیت: $_roomCapacity نفر'}',
+              style: const TextStyle(color: RadicalTheme.goldBright, fontWeight: FontWeight.bold),
+            ),
+          ),
           if (state.error != null)
             Container(
               width: double.infinity,
@@ -130,8 +171,6 @@ class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
                     itemBuilder: (_, i) => _PlayerTile(
                       player: state.players[i],
                       isMe: state.players[i].id == state.myId,
-                      canKick: state.isHost && state.players[i].id != state.myId,
-                      onKick: () => controller.kick(state.players[i].id),
                     ),
                   ),
           ),
@@ -198,14 +237,10 @@ class _PlayerTile extends StatelessWidget {
   const _PlayerTile({
     required this.player,
     required this.isMe,
-    required this.canKick,
-    required this.onKick,
   });
 
   final LobbyPlayerRT player;
   final bool isMe;
-  final bool canKick;
-  final VoidCallback onKick;
 
   @override
   Widget build(BuildContext context) {
@@ -268,13 +303,6 @@ class _PlayerTile extends StatelessWidget {
             const Icon(Icons.check_circle, color: Colors.green)
           else
             const Icon(Icons.hourglass_empty, color: RadicalTheme.smoke),
-          if (canKick) ...[
-            const SizedBox(width: 8),
-            IconButton(
-              icon: const Icon(Icons.remove_circle, color: Colors.red),
-              onPressed: onKick,
-            ),
-          ],
         ],
       ),
     );

@@ -196,7 +196,7 @@ class _ScenarioLobbyScreenState extends State<ScenarioLobbyScreen> {
         title: 'سناریوی اصلی',
         icon: Icons.menu_book_rounded,
         child: DropdownButtonFormField<String>(
-          value: _availableScenarios.any((s) => s.id == _selectedScenarioId) ? _selectedScenarioId : null,
+          initialValue: _availableScenarios.any((s) => s.id == _selectedScenarioId) ? _selectedScenarioId : null,
           decoration: _inputDecoration('انتخاب سناریو'),
           dropdownColor: RadicalTheme.panel2,
           items: [
@@ -248,7 +248,7 @@ class _ScenarioLobbyScreenState extends State<ScenarioLobbyScreen> {
         child: _customScenarios.isEmpty
             ? const Text('سناریوی اختصاصی ذخیره‌شده‌ای برای این سازنده وجود ندارد. سناریوی اصلی انتخاب‌شده اجرا می‌شود.', style: TextStyle(color: RadicalTheme.smoke, fontSize: 11, height: 1.5))
             : DropdownButtonFormField<String>(
-                value: _customScenarios.any((s) => s.id == _selectedCustomId) ? _selectedCustomId : null,
+                initialValue: _customScenarios.any((s) => s.id == _selectedCustomId) ? _selectedCustomId : null,
                 decoration: _inputDecoration('اختیاری'),
                 dropdownColor: RadicalTheme.panel2,
                 items: [

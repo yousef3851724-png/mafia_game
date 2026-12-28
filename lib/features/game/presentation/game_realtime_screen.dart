@@ -2,6 +2,7 @@ import 'package:mafia_radical/core/utils/fa_digits.dart';
 // lib/features/game/presentation/game_realtime_screen.dart
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../../core/theme/radical_theme.dart';
 import '../domain/entities/game_phase.dart';
@@ -30,11 +31,29 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(gameRealtimeProvider.notifier).join(
-            roomId: widget.roomId,
-            playerId: widget.playerId,
-          );
+      _connectToOnlineGame();
     });
+  }
+
+  Future<void> _connectToOnlineGame() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('mafia_radical_access_token');
+    final playerId = prefs.getString('mafia_radical_player_id');
+    if (!mounted) return;
+    if (token == null || token.isEmpty || playerId == null || playerId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('نشست ورود معتبر نیست؛ برای اتصال به بازی دوباره وارد حساب شوید.'),
+        ),
+      );
+      return;
+    }
+
+    await ref.read(gameRealtimeProvider.notifier).join(
+      roomId: widget.roomId,
+      playerId: playerId,
+      token: token,
+    );
   }
 
   @override
@@ -91,6 +110,7 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
           if (state.error != null) _errorBanner(state, controller),
           _phaseHeader(state),
           if (state.myRole != null) _myRoleCard(state),
+          if (state.privateNotice != null) _privateNotice(state.privateNotice!),
           Expanded(child: _playersList(state)),
           _actionBar(state, controller),
         ],
@@ -166,6 +186,34 @@ class _GameRealtimeScreenState extends ConsumerState<GameRealtimeScreen> {
               style: const TextStyle(color: RadicalTheme.smoke, fontSize: 13),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  Widget _privateNotice(String message) {
+    return Container(
+      width: double.infinity,
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: RadicalTheme.gold.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: RadicalTheme.gold.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.manage_search, color: RadicalTheme.gold),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: RadicalTheme.gold,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
         ],
       ),
     );

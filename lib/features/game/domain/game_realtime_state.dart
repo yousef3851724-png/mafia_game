@@ -83,8 +83,11 @@ class GameRealtimeState extends Equatable {
   /// هدف انتخابی من در شب/رأی
   final String? myTarget;
 
-  /// آخرین رخداد قابل نمایش (مثلاً «کارآگاه X را بررسی کرد»)
+  /// آخرین رخداد قابل نمایش
   final String? lastEvent;
+
+  /// نتیجه خصوصی بررسی کارآگاه که فقط برای همین بازیکن ارسال می‌شود.
+  final String? privateNotice;
 
   /// آخرین اخراجی رأی‌گیری
   final String? lastEliminated;
@@ -100,6 +103,7 @@ class GameRealtimeState extends Equatable {
     this.myRole,
     this.myTarget,
     this.lastEvent,
+    this.privateNotice,
     this.lastEliminated,
     this.error,
   });
@@ -112,9 +116,11 @@ class GameRealtimeState extends Equatable {
     GameRole? myRole,
     String? myTarget,
     String? lastEvent,
+    String? privateNotice,
     String? lastEliminated,
     String? error,
     bool clearMyTarget = false,
+    bool clearPrivateNotice = false,
     bool clearError = false,
   }) {
     return GameRealtimeState(
@@ -125,6 +131,7 @@ class GameRealtimeState extends Equatable {
       myRole: myRole ?? this.myRole,
       myTarget: clearMyTarget ? null : (myTarget ?? this.myTarget),
       lastEvent: lastEvent ?? this.lastEvent,
+      privateNotice: clearPrivateNotice ? null : (privateNotice ?? this.privateNotice),
       lastEliminated: lastEliminated ?? this.lastEliminated,
       error: clearError ? null : (error ?? this.error),
     );
@@ -175,6 +182,7 @@ class GameRealtimeState extends Equatable {
         myRole,
         myTarget,
         lastEvent,
+        privateNotice,
         lastEliminated,
         error,
       ];

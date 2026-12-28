@@ -11,7 +11,7 @@ on:
       - main
 
 permissions:
-  contents: write
+  contents: read
   id-token: write
   attestations: write
 
@@ -133,26 +133,6 @@ jobs:
           path: build/app/outputs/flutter-apk/app-release.apk
           if-no-files-found: error
           retention-days: 30
-
-      - name: Create draft test release and upload APK
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: test-build-${{ github.run_number }}
-          name: Mafia Radical — Build ${{ github.run_number }}
-          body: |
-            Mafia Radical test build.
-            Android versionCode: ${{ github.run_number }}
-            Built from commit: ${{ github.sha }}
-            Install this build over a previous build only if it was signed with the same Mafia Radical release key.
-          draft: true
-          prerelease: true
-          make_latest: false
-          files: build/app/outputs/flutter-apk/app-release.apk
-
-      - name: Publish test release after APK upload
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh release edit "test-build-${{ github.run_number }}" --draft=false
 
       - name: Clean up signing material
         if: always()

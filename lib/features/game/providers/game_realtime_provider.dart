@@ -31,15 +31,25 @@ class GameRealtimeController extends StateNotifier<GameRealtimeState> {
   GameSocket? _socket;
   StreamSubscription<GameRealtimeState>? _stateSub;
   StreamSubscription<String>? _errorSub;
+  int _joinGeneration = 0;
 
   Future<void> join({
     required String roomId,
     required String playerId,
     String? token,
   }) async {
-    await _stateSub?.cancel();
-    await _errorSub?.cancel();
-    await _socket?.disconnect();
+    final generation = ++_joinGeneration;
+    final previousStateSub = _stateSub;
+    final previousErrorSub = _errorSub;
+    final previousSocket = _socket;
+    _stateSub = null;
+    _errorSub = null;
+    _socket = null;
+
+    await previousStateSub?.cancel();
+    await previousErrorSub?.cancel();
+    await previousSocket?.dispose();
+    if (!mounted || generation != _joinGeneration) return;
 
     final socket = GameSocket(
       url: kGameWsUrl,
@@ -79,7 +89,7 @@ class GameRealtimeController extends StateNotifier<GameRealtimeState> {
   }
 
   void skip() {
-    if (!state.amAlive) return;
+    if (!canAct()) return;
     _socket?.skip();
   }
 
@@ -94,16 +104,17 @@ class GameRealtimeController extends StateNotifier<GameRealtimeState> {
   }
 
   Future<void> leave() async {
-    await _stateSub?.cancel();
-    await _errorSub?.cancel();
-
+    _joinGeneration++;
+    final stateSub = _stateSub;
+    final errorSub = _errorSub;
+    final socket = _socket;
     _stateSub = null;
     _errorSub = null;
-
-    final socket = _socket;
     _socket = null;
 
-    await socket?.disconnect();
+    await stateSub?.cancel();
+    await errorSub?.cancel();
+    await socket?.dispose();
 
     if (mounted) {
       state = const GameRealtimeState();
@@ -131,10 +142,16 @@ class GameRealtimeController extends StateNotifier<GameRealtimeState> {
 
   @override
   void dispose() {
-    _stateSub?.cancel();
-    _errorSub?.cancel();
-    _socket?.dispose();
+    _joinGeneration++;
+    final stateSub = _stateSub;
+    final errorSub = _errorSub;
+    final socket = _socket;
+    _stateSub = null;
+    _errorSub = null;
     _socket = null;
+    unawaited(stateSub?.cancel());
+    unawaited(errorSub?.cancel());
+    unawaited(socket?.dispose());
     super.dispose();
   }
 }

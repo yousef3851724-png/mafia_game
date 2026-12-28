@@ -110,6 +110,9 @@ class GameSocket {
         case 'eliminated':
           _handleEliminated(data);
           break;
+        case 'investigation_result':
+          _handleInvestigationResult(data);
+          break;
         case 'error':
           _errorCtrl.add(data['message'] as String? ?? 'خطای ناشناخته');
           break;
@@ -123,6 +126,7 @@ class GameSocket {
 
   void _handleState(Map<String, dynamic> data) {
     final state = _parseState(data);
+    _lastState = state;
     _stateCtrl.add(state);
     _startTicker(state.secondsLeft);
   }
@@ -137,8 +141,29 @@ class GameSocket {
       secondsLeft: data['seconds'] as int? ?? 0,
       lastEvent: data['message'] as String?,
     );
+    _lastState = newState;
     _stateCtrl.add(newState);
     _startTicker(newState.secondsLeft);
+  }
+
+  void _handleInvestigationResult(Map<String, dynamic> data) {
+    final targetId = data['targetId'] as String?;
+    final isMafia = data['isMafia'] as bool?;
+    final current = _lastState;
+    if (targetId == null || isMafia == null || current == null) return;
+
+    var targetName = 'بازیکن';
+    for (final player in current.players) {
+      if (player.id == targetId) {
+        targetName = player.name;
+        break;
+      }
+    }
+    final updated = current.copyWith(
+      privateNotice: 'نتیجه بررسی $targetName: ${isMafia ? 'مافیا است' : 'مافیا نیست'}',
+    );
+    _lastState = updated;
+    _stateCtrl.add(updated);
   }
 
   void _handleEliminated(Map<String, dynamic> data) {
@@ -152,11 +177,13 @@ class GameSocket {
       return p;
     }).toList();
 
-    _stateCtrl.add(current.copyWith(
+    final newState = current.copyWith(
       players: updatedPlayers,
       lastEliminated: playerId,
       lastEvent: data['message'] as String?,
-    ));
+    );
+    _lastState = newState;
+    _stateCtrl.add(newState);
   }
 
   GameRealtimeState? _lastState;
@@ -173,19 +200,25 @@ class GameSocket {
     final myRoleStr = data['myRole'] as String?;
     final myRole = myRoleStr != null ? _parseRole(myRoleStr) : null;
 
+    final round = data['round'] as int? ?? 0;
+    final previous = _lastState;
+    final privateNotice = previous != null &&
+            previous.round == round &&
+            phase != GamePhase.night
+        ? previous.privateNotice
+        : null;
+
     final state = GameRealtimeState(
       phase: phase,
-      round: data['round'] as int? ?? 0,
+      round: round,
       secondsLeft: data['seconds'] as int? ?? 0,
       players: playersList,
       myRole: myRole,
       myTarget: data['myTarget'] as String?,
       lastEvent: data['message'] as String?,
+      privateNotice: privateNotice,
     );
 
-    // ذخیره برای استفاده‌های بعدی
-    _lastState = state;
-    _stateCtrl.add(state);
     return state;
   }
 

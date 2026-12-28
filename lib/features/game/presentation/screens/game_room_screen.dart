@@ -42,6 +42,21 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
     });
   }
 
+  String _roleLabel(String? role) {
+    switch (role) {
+      case 'mafia':
+        return 'مافیا';
+      case 'citizen':
+        return 'شهروند';
+      case 'doctor':
+        return 'پزشک';
+      case 'detective':
+        return 'کارآگاه';
+      default:
+        return role ?? '—';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return BlocProvider.value(
@@ -78,7 +93,7 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
   }
 
   Widget _buildBody(BuildContext context, GameState state) {
-    if (state.status == GameStatus.loading) {
+    if (state.status == GameStatus.loading && state.players.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
 
@@ -114,6 +129,20 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
     );
     final hasVoted = currentPlayer?.vote != null;
 
+    final phase = state.phase;
+    final isNight = phase == 'night';
+    final isVotingPhase = phase == 'day' || phase == 'voting';
+
+    final IconData phaseIcon =
+        isNight ? Icons.nightlight_round : Icons.wb_sunny;
+    final Color phaseColor = isNight ? Colors.indigoAccent : Colors.amber;
+    final String phaseTitle = isNight
+        ? 'فاز شب: اقدام مافیا'
+        : (phase == 'voting' ? 'فاز رأی‌گیری' : 'فاز روز: گفت‌وگو و رأی‌گیری');
+
+    final showPrivate = (state.myRole != null && state.myRole!.isNotEmpty) ||
+        (state.privateNotice != null && state.privateNotice!.isNotEmpty);
+
     return SafeArea(
       child: Column(
         children: [
@@ -127,24 +156,58 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
             ),
             child: Row(
               children: [
-                const Icon(Icons.wb_sunny, color: Colors.amber),
+                Icon(phaseIcon, color: phaseColor),
                 const SizedBox(width: 8),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'فاز روز: گفت‌وگو و رأی‌گیری',
-                    style: TextStyle(fontWeight: FontWeight.bold),
+                    phaseTitle,
+                    style: const TextStyle(fontWeight: FontWeight.bold),
                   ),
                 ),
+                if (state.secondsLeft > 0) ...[
+                  Text(
+                    '${faDigits(state.secondsLeft)} ثانیه',
+                    style: const TextStyle(color: RadicalTheme.smoke),
+                  ),
+                  const SizedBox(width: 8),
+                ],
                 Text('${faDigits(players.length)} بازیکن'),
               ],
             ),
           ),
+          if (showPrivate)
+            Container(
+              width: double.infinity,
+              margin: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: RadicalTheme.panel.withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: phaseColor.withValues(alpha: 0.5)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (state.myRole != null && state.myRole!.isNotEmpty)
+                    Text(
+                      'نقش شما: ${_roleLabel(state.myRole)}',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                  if (state.privateNotice != null &&
+                      state.privateNotice!.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(state.privateNotice!),
+                  ],
+                ],
+              ),
+            ),
           Expanded(
             child: players.isEmpty
                 ? const Center(child: Text('هنوز بازیکنی وارد اتاق نشده است.'))
                 : GridView.builder(
                     padding: const EdgeInsets.symmetric(horizontal: 12),
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    gridDelegate:
+                        const SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: 2,
                       crossAxisSpacing: 12,
                       mainAxisSpacing: 12,
@@ -162,7 +225,11 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
                               playerName: player.name,
                               isSelected: selectedPlayerId == player.id,
                               onTap: () {
-                                if (hasVoted || player.id == state.currentPlayerId) return;
+                                if (!isVotingPhase ||
+                                    hasVoted ||
+                                    player.id == state.currentPlayerId) {
+                                  return;
+                                }
                                 setState(() => selectedPlayerId = player.id);
                               },
                             ),
@@ -173,7 +240,7 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
                               right: 8,
                               child: CircleAvatar(
                                 radius: 13,
-                                child: Text('${faDigits(voteCount)}'),
+                                child: Text(faDigits(voteCount)),
                               ),
                             ),
                         ],
@@ -187,16 +254,21 @@ class _GameRoomScreenState extends State<GameRoomScreen> {
               width: double.infinity,
               height: 52,
               child: ElevatedButton.icon(
-                onPressed: selectedPlayerId == null || hasVoted
-                    ? null
-                    : () {
-                        context.read<GameBloc>().add(
-                              VoteRequested(selectedPlayerId!),
-                            );
-                        setState(() => selectedPlayerId = null);
-                      },
+                onPressed:
+                    (!isVotingPhase || selectedPlayerId == null || hasVoted)
+                        ? null
+                        : () {
+                            context.read<GameBloc>().add(
+                                  VoteRequested(selectedPlayerId!),
+                                );
+                            setState(() => selectedPlayerId = null);
+                          },
                 icon: const Icon(Icons.how_to_vote),
-                label: Text(hasVoted ? 'رأی ثبت شده است' : 'ثبت رأی'),
+                label: Text(
+                  !isVotingPhase
+                      ? 'در فاز شب رأی‌گیری ممکن نیست'
+                      : (hasVoted ? 'رأی ثبت شده است' : 'ثبت رأی'),
+                ),
               ),
             ),
           ),

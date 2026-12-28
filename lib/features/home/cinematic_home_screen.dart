@@ -1,5 +1,4 @@
 import '../store/store_hub_screen.dart';
-import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
@@ -7,7 +6,6 @@ import '../../core/theme/radical_theme.dart';
 import '../../core/widgets/branding/game_logo_widget.dart';
 import '../lobbies/lobby_hub_screen.dart';
 import '../profile/profile_screen.dart';
-import '../store/store_screen.dart';
 import 'classes_screen.dart';
 
 class CinematicHomeScreen extends StatefulWidget {

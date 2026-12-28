@@ -66,7 +66,6 @@ class FrameShopScreen extends ConsumerWidget {
               final price = frame.price;
               final ownerOnly = frame.ownerOnly;
               // تمام قاب‌ها، از معمولی تا Legendary، فقط با الماس خریداری می‌شوند.
-              const usesDiamonds = true;
 
               return GestureDetector(
                 onTap: () => _onTap(
@@ -114,16 +113,12 @@ class FrameShopScreen extends ConsumerWidget {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Icon(
-                              usesDiamonds
-                                  ? Icons.diamond
-                                  : Icons.monetization_on,
+                              Icons.diamond,
                               size: 16,
-                              color: usesDiamonds
-                                  ? Colors.cyanAccent
-                                  : RadicalTheme.gold,
+                              color: Colors.cyanAccent,
                             ),
                             const SizedBox(width: 4),
-                            Text('${faDigits(price)}',
+                            Text(faDigits(price),
                                 style: RadicalTheme.textTheme.bodyMedium),
                           ],
                         ),
