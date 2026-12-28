@@ -14,6 +14,7 @@ const { loadConfig } = require('./config');
 const { createDatabase, withTransaction } = require('./db');
 const { signAccessToken, verifyAccessToken, requireAuth } = require('./security');
 const { assignRoles } = require('./game-rules');
+const { SCENARIOS, validateRoomScenario } = require('./scenario-catalog');
 const { startGameState, applyGameAction, advanceExpiredPhase } = require('./game-session');
 const { createModerationRouter } = require('./moderation');
 const { createPaymentsRouter } = require('./payments');
@@ -192,10 +193,14 @@ app.get('/api/v1/me', auth, async (req, res, next) => {
   } catch (error) { next(error); }
 });
 
+app.get('/api/v1/scenarios', auth, (_req, res) => {
+  res.json({ scenarios: Object.entries(SCENARIOS).map(([id, item]) => ({ id, title: item.title, minPlayers: item.minPlayers, maxPlayers: item.maxPlayers, modes: item.modes, availableOnline: item.engine === 'classic' })) });
+});
+
 app.get('/api/v1/rooms', auth, async (_req, res, next) => {
   try {
     const result = await pool.query(
-      `SELECT r.id, r.code, r.status, r.max_players, r.created_at,
+      `SELECT r.id, r.code, r.status, r.max_players, r.settings, r.created_at,
               p.username AS owner_name, COUNT(rp.player_id)::int AS player_count
        FROM game_rooms r JOIN players p ON p.id = r.owner_id
        LEFT JOIN room_players rp ON rp.room_id = r.id
@@ -204,28 +209,31 @@ app.get('/api/v1/rooms', auth, async (_req, res, next) => {
     );
     res.json({ rooms: result.rows.map(row => ({
       id: row.id, code: row.code, status: row.status, maxPlayers: row.max_players,
-      playerCount: row.player_count, ownerName: row.owner_name, createdAt: row.created_at
+      playerCount: row.player_count, ownerName: row.owner_name,
+      scenarioId: row.settings?.scenarioId || 'classic', scenarioTitle: SCENARIOS[row.settings?.scenarioId || 'classic']?.title || 'کلاسیک', mode: row.settings?.mode || 'friendly', createdAt: row.created_at
     })) });
   } catch (error) { next(error); }
 });
 
 app.post('/api/v1/rooms', auth, async (req, res, next) => {
   try {
-    const input = z.object({ maxPlayers: z.number().int().min(4).max(20).default(20) }).safeParse(req.body || {});
-    if (!input.success) return fail(res, 400, 'VALIDATION_ERROR', 'تعداد بازیکنان باید بین ۴ تا ۲۰ باشد.');
+    const input = z.object({ scenarioId: z.string().trim().min(1).max(64).default('classic'), mode: z.enum(['friendly', 'ranked']).default('friendly'), maxPlayers: z.number().int().min(4).max(20).default(20) }).safeParse(req.body || {});
+    if (!input.success) return fail(res, 400, 'VALIDATION_ERROR', 'تنظیمات اتاق معتبر نیست.');
+    const scenarioCheck = validateRoomScenario(input.data);
+    if (!scenarioCheck.ok) return fail(res, 400, scenarioCheck.code, 'سناریو یا ظرفیت انتخاب‌شده معتبر نیست یا هنوز برای بازی آنلاین آماده نشده است.');
     const roomId = crypto.randomUUID();
     const code = crypto.randomBytes(4).toString('hex').toUpperCase().replace(/[01IO]/g, '2').slice(0, 6);
     const result = await withTransaction(pool, async client => {
       const room = await client.query(
-        `INSERT INTO game_rooms(id, code, owner_id, max_players)
-         VALUES ($1, $2, $3, $4) RETURNING id, code, status, max_players`,
-        [roomId, code, req.auth.sub, input.data.maxPlayers]
+        `INSERT INTO game_rooms(id, code, owner_id, max_players, settings)
+         VALUES ($1, $2, $3, $4, $5::jsonb) RETURNING id, code, status, max_players, settings`,
+        [roomId, code, req.auth.sub, input.data.maxPlayers, JSON.stringify({ scenarioId: input.data.scenarioId, mode: input.data.mode })]
       );
       await client.query('INSERT INTO room_players(room_id, player_id, seat) VALUES ($1, $2, 1)', [roomId, req.auth.sub]);
-      await appendEvent(client, roomId, req.auth.sub, 'room_created', { maxPlayers: input.data.maxPlayers });
+      await appendEvent(client, roomId, req.auth.sub, 'room_created', { maxPlayers: input.data.maxPlayers, scenarioId: input.data.scenarioId, mode: input.data.mode });
       return room.rows[0];
     });
-    res.status(201).json({ room: { id: result.id, code: result.code, status: result.status, maxPlayers: result.max_players } });
+    res.status(201).json({ room: { id: result.id, code: result.code, status: result.status, maxPlayers: result.max_players, scenarioId: input.data.scenarioId, mode: input.data.mode } });
   } catch (error) { next(error); }
 });
 
@@ -287,14 +295,18 @@ app.post('/api/v1/rooms/:code/start', auth, async (req, res, next) => {
       const room = roomResult.rows[0];
       if (!room || room.status !== 'waiting') return { error: 'ROOM_UNAVAILABLE' };
       if (room.owner_id !== req.auth.sub) return { error: 'OWNER_ONLY' };
+      const settings = room.settings || {};
+      const scenarioCheck = validateRoomScenario({ scenarioId: settings.scenarioId || 'classic', mode: settings.mode || 'friendly', maxPlayers: room.max_players });
+      if (!scenarioCheck.ok || scenarioCheck.scenario.engine !== 'classic') return { error: 'SCENARIO_ENGINE_NOT_READY' };
       const members = await client.query(
         'SELECT rp.player_id, rp.is_ready FROM room_players rp WHERE rp.room_id = $1 ORDER BY rp.seat',
         [room.id]
       );
-      if (members.rowCount < 4) return { error: 'NOT_ENOUGH_PLAYERS' };
+      if (members.rowCount < scenarioCheck.scenario.minPlayers) return { error: 'NOT_ENOUGH_PLAYERS' };
+      if (members.rowCount > room.max_players || members.rowCount > scenarioCheck.scenario.maxPlayers) return { error: 'INVALID_PLAYER_COUNT' };
       if (members.rows.some(member => !member.is_ready && member.player_id !== req.auth.sub)) return { error: 'PLAYERS_NOT_READY' };
       const roleMap = assignRoles(members.rows.map(row => row.player_id), max => crypto.randomInt(0, max));
-      const state = startGameState(roleMap, members.rows.map(row => row.player_id));
+      const state = { ...startGameState(roleMap, members.rows.map(row => row.player_id)), scenarioId: settings.scenarioId || 'classic', mode: settings.mode || 'friendly' };
       await client.query(
         "UPDATE game_rooms SET status = 'in_game', game_state = $2::jsonb, version = version + 1, updated_at = NOW() WHERE id = $1",
         [room.id, JSON.stringify(state)]
@@ -304,7 +316,9 @@ app.post('/api/v1/rooms/:code/start', auth, async (req, res, next) => {
     });
     if (result.error === 'ROOM_UNAVAILABLE') return fail(res, 404, result.error, 'اتاق در دسترس نیست.');
     if (result.error === 'OWNER_ONLY') return fail(res, 403, result.error, 'فقط سازنده اتاق می‌تواند بازی را آغاز کند.');
-    if (result.error === 'NOT_ENOUGH_PLAYERS') return fail(res, 409, result.error, 'برای شروع حداقل ۴ بازیکن لازم است.');
+    if (result.error === 'NOT_ENOUGH_PLAYERS') return fail(res, 409, result.error, 'تعداد بازیکنان برای این سناریو کافی نیست.');
+    if (result.error === 'INVALID_PLAYER_COUNT') return fail(res, 409, result.error, 'تعداد بازیکنان با ظرفیت این سناریو هماهنگ نیست.');
+    if (result.error === 'SCENARIO_ENGINE_NOT_READY') return fail(res, 409, result.error, 'موتور آنلاین این سناریو هنوز تکمیل نشده است.');
     if (result.error === 'PLAYERS_NOT_READY') return fail(res, 409, result.error, 'همه بازیکنان باید آماده باشند.');
     // Push a private, per-player initial state to every connected client.
     await broadcastGameState(result.roomId);
@@ -324,9 +338,9 @@ app.get('/api/v1/rooms/:code/state', auth, async (req, res, next) => {
     const state = room.game_state || {};
     const ownRole = Array.isArray(state.roles) ? state.roles.find(item => item.playerId === req.auth.sub)?.role : null;
     res.json({
-      room: { code: code.data, status: room.status, version: room.version },
+      room: { code: code.data, status: room.status, version: room.version, scenarioId: room.settings?.scenarioId || 'classic', mode: room.settings?.mode || 'friendly' },
       game: room.status === 'in_game' || room.status === 'finished' ? {
-        phase: state.phase, round: state.round, alivePlayerIds: state.alivePlayerIds,
+        phase: state.phase, round: state.round, scenarioId: state.scenarioId || room.settings?.scenarioId || 'classic', mode: state.mode || room.settings?.mode || 'friendly', alivePlayerIds: state.alivePlayerIds,
         ownRole, winner: state.winner || null
       } : null
     });
@@ -374,6 +388,7 @@ async function sendGameState(ws) {
     : null;
   send(ws, {
     type: 'game_state',
+    scenarioId: state.scenarioId || 'classic',
     phase: state.phase,
     round: state.round,
     seconds: state.phaseEndsAt ? Math.max(0, Math.ceil((new Date(state.phaseEndsAt).getTime() - Date.now()) / 1000)) : 0,
@@ -510,14 +525,18 @@ wss.on('connection', async ws => {
           const room = roomResult.rows[0];
           if (!room || room.status !== 'waiting') return { error: 'ROOM_UNAVAILABLE' };
           if (room.owner_id !== ws.playerId) return { error: 'OWNER_ONLY' };
+          const settings = room.settings || {};
+          const scenarioCheck = validateRoomScenario({ scenarioId: settings.scenarioId || 'classic', mode: settings.mode || 'friendly', maxPlayers: room.max_players });
+          if (!scenarioCheck.ok || scenarioCheck.scenario.engine !== 'classic') return { error: 'SCENARIO_ENGINE_NOT_READY' };
           const members = await client.query(
             'SELECT player_id, is_ready FROM room_players WHERE room_id = $1 ORDER BY seat',
             [ws.roomId]
           );
-          if (members.rowCount < 4) return { error: 'NOT_ENOUGH_PLAYERS' };
+          if (members.rowCount < scenarioCheck.scenario.minPlayers) return { error: 'NOT_ENOUGH_PLAYERS' };
+          if (members.rowCount > room.max_players || members.rowCount > scenarioCheck.scenario.maxPlayers) return { error: 'INVALID_PLAYER_COUNT' };
           if (members.rows.some(item => !item.is_ready && item.player_id !== ws.playerId)) return { error: 'PLAYERS_NOT_READY' };
           const roleMap = assignRoles(members.rows.map(item => item.player_id), max => crypto.randomInt(0, max));
-          const state = startGameState(roleMap, members.rows.map(item => item.player_id));
+          const state = { ...startGameState(roleMap, members.rows.map(item => item.player_id)), scenarioId: settings.scenarioId || 'classic', mode: settings.mode || 'friendly' };
           await client.query(
             "UPDATE game_rooms SET status = 'in_game', game_state = $2::jsonb, version = version + 1, updated_at = NOW() WHERE id = $1",
             [ws.roomId, JSON.stringify(state)]
