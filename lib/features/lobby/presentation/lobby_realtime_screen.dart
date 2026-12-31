@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -327,8 +328,8 @@ class _RoundTable extends StatelessWidget {
       final height = constraints.maxHeight;
       final diameter = (width < height ? width : height) * 0.52;
       final center = Offset(width / 2, height / 2);
-      final radiusX = (width * 0.39).clamp(75.0, 260.0);
-      final radiusY = (height * 0.36).clamp(90.0, 280.0);
+      final radiusX = (width * 0.39).clamp(75.0, 260.0).toDouble();
+      final radiusY = (height * 0.36).clamp(90.0, 280.0).toDouble();
       final players = [...state.players]..sort((a, b) => a.seat.compareTo(b.seat));
 
       return Stack(
@@ -363,8 +364,8 @@ class _RoundTable extends StatelessWidget {
           ),
           for (var i = 0; i < players.length && i < 10; i++)
             Positioned(
-              left: (center.dx + radiusX * _cos(_seatAngles[i]) - 47).clamp(0.0, width - 94),
-              top: (center.dy + radiusY * _sin(_seatAngles[i]) - 50).clamp(0.0, height - 100),
+              left: (center.dx + radiusX * math.cos(_seatAngles[i]) - 47).clamp(0.0, width - 94).toDouble(),
+              top: (center.dy + radiusY * math.sin(_seatAngles[i]) - 50).clamp(0.0, height - 100).toDouble(),
               child: _SeatCard(player: players[i], isMe: players[i].id == state.myId),
             ),
           if (players.isEmpty)
@@ -388,21 +389,7 @@ class _RoundTable extends StatelessWidget {
     });
   }
 
-  static double _cos(double x) => _sin(x + 1.57079632679);
-  static double _sin(double x) {
-    // The seat layout only uses fixed angles; dart:math is intentionally avoided
-    // here by a compact lookup-compatible approximation through the standard math.
-    return _trig(x, sine: true);
-  }
-  static double _trig(double x, {required bool sine}) {
-    // Taylor approximation is accurate enough for the fixed seat positions.
-    var y = x;
-    while (y > 3.14159265359) { y -= 6.28318530718; }
-    while (y < -3.14159265359) { y += 6.28318530718; }
-    if (!sine) y += 1.57079632679;
-    final y2 = y * y;
-    return y * (1 - y2 / 6 + y2 * y2 / 120 - y2 * y2 * y2 / 5040);
-  }
+
 }
 
 class _SeatCard extends StatelessWidget {
@@ -582,7 +569,7 @@ class _LobbyBottom extends StatelessWidget {
                 const SizedBox(width: 4),
                 if (isHost)
                   ElevatedButton(
-                    onPressed: onStart,
+                    onPressed: state.allReady ? onStart : null,
                     style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD6A34E), foregroundColor: Colors.black),
                     child: const Text('شروع'),
                   )
