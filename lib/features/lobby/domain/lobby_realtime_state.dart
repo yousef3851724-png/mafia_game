@@ -29,25 +29,7 @@ class LobbyPlayerRT extends Equatable {
         ready: j['ready'] as bool? ?? false,
         isHost: j['isHost'] as bool? ?? false,
         isAlive: j['isAlive'] as bool? ?? true,
-        seat: j['seat'] as int? ?? 0,
-      );
-
-  LobbyPlayerRT copyWith({
-    String? name,
-    String? avatarUrl,
-    bool? ready,
-    bool? isHost,
-    bool? isAlive,
-    int? seat,
-  }) =>
-      LobbyPlayerRT(
-        id: id,
-        name: name ?? this.name,
-        avatarUrl: avatarUrl ?? this.avatarUrl,
-        ready: ready ?? this.ready,
-        isHost: isHost ?? this.isHost,
-        isAlive: isAlive ?? this.isAlive,
-        seat: seat ?? this.seat,
+        seat: (j['seat'] as num?)?.toInt() ?? 0,
       );
 
   @override
@@ -59,6 +41,7 @@ class LobbyRealtimeState extends Equatable {
   final String? roomId;
   final String? myId;
   final List<LobbyPlayerRT> players;
+  final List<String> chatMessages;
   final String? error;
   final DateTime? lastUpdate;
 
@@ -67,6 +50,7 @@ class LobbyRealtimeState extends Equatable {
     this.roomId,
     this.myId,
     this.players = const [],
+    this.chatMessages = const [],
     this.error,
     this.lastUpdate,
   });
@@ -76,33 +60,32 @@ class LobbyRealtimeState extends Equatable {
     String? roomId,
     String? myId,
     List<LobbyPlayerRT>? players,
+    List<String>? chatMessages,
     String? error,
     DateTime? lastUpdate,
-  }) =>
-      LobbyRealtimeState(
+  }) => LobbyRealtimeState(
         status: status ?? this.status,
         roomId: roomId ?? this.roomId,
         myId: myId ?? this.myId,
         players: players ?? this.players,
+        chatMessages: chatMessages ?? this.chatMessages,
         error: error,
         lastUpdate: lastUpdate ?? this.lastUpdate,
       );
 
   LobbyPlayerRT? get me {
     if (myId == null) return null;
-    try {
-      return players.firstWhere((p) => p.id == myId);
-    } catch (_) {
-      return null;
+    for (final player in players) {
+      if (player.id == myId) return player;
     }
+    return null;
   }
 
   bool get isHost => me?.isHost ?? false;
   bool get amReady => me?.ready ?? false;
   int get readyCount => players.where((p) => p.ready).length;
-  bool get allReady => players.isNotEmpty && players.every((player) => player.ready || player.isHost);
+  bool get allReady => players.isNotEmpty && players.every((p) => p.ready || p.isHost);
 
   @override
-  List<Object?> get props =>
-      [status, roomId, myId, players, error, lastUpdate];
+  List<Object?> get props => [status, roomId, myId, players, chatMessages, error, lastUpdate];
 }
