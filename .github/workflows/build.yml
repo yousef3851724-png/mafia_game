@@ -130,21 +130,28 @@ jobs:
           printf 'storeFile=mafia-release.jks\n' >> android/key.properties
 
   
-      - name: Verify signing key
+  
+      - name: Verify APK signature
         if: github.event_name != 'pull_request'
-        env:
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+        shell: bash
         run: |
-          keytool -list \
-            -keystore android/app/mafia-release.jks \
-            -storepass "$KEYSTORE_PASSWORD" \
-            -alias "$KEY_ALIAS"
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
 
-      - name: Build signed release APK
-        if: github.event_name != 'pull_request'
-        run: |
-          flutter build apk --release \
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" \
+            -type f -name apksigner -print -quit)"
+
+          if [ -z "$APKSIGNER" ]; then
+            echo "ERROR: apksigner was not found in Android SDK Build Tools."
+            echo "SDK_ROOT=$SDK_ROOT"
+            find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -print || true
+            exit 1
+          fi
+
+          echo "Using apksigner: $APKSIGNER"
+
+          "$APKSIGNER" verify --verbose --print-certs \
+            build/app/outputs/flutter-apk/app-release.apk
+
             --build-number="${GITHUB_RUN_NUMBER}" \
             --dart-define=MAFIA_API_BASE_URL=https://api.yh-avid.ir \
             --dart-define=MAFIA_WS_URL=wss://api.yh-avid.ir/lobby \
