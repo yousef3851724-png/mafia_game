@@ -1,13 +1,22 @@
+import 'dart:convert';
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:http/http.dart' as http;
-import 'dart:convert';
 
-import '../../../core/theme/radical_theme.dart';
 import '../domain/lobby_realtime_state.dart';
 import '../providers/lobby_realtime_provider.dart';
+
+const _apiBase = String.fromEnvironment(
+  'API_BASE_URL',
+  defaultValue: String.fromEnvironment(
+    'MAFIA_API_BASE_URL',
+    defaultValue: 'https://api.yh-avid.ir',
+  ),
+);
 
 class LobbyRealtimeScreen extends ConsumerStatefulWidget {
   const LobbyRealtimeScreen({
@@ -25,18 +34,45 @@ class LobbyRealtimeScreen extends ConsumerStatefulWidget {
   ConsumerState<LobbyRealtimeScreen> createState() => _LobbyRealtimeScreenState();
 }
 
-const _apiBase = String.fromEnvironment('API_BASE_URL', defaultValue: String.fromEnvironment('MAFIA_API_BASE_URL', defaultValue: 'https://api.yh-avid.ir'));
-
 class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
+  final TextEditingController _chatController = TextEditingController();
+  final ScrollController _chatScroll = ScrollController();
   String? _token;
   bool _starting = false;
-  String _scenarioTitle = 'در حال دریافت سناریو...';
-  int? _roomCapacity;
+  String _scenarioTitle = 'کلاسیک';
+
+  static const _scenarioTitles = <String, String>{
+    'classic': 'کلاسیک',
+    'jack': 'جک',
+    'joker': 'جوکر',
+    'prosecutor': 'دادستان',
+    'zombie_20': 'زامبی ۲۰ نفره',
+    'hunter_15_20': 'شکارچی',
+    'royal_betrayal_12': 'پادشاهی خیانت',
+    'serial_killer': 'قاتل مستقل',
+    'godfather': 'پدرخوانده',
+    'guardian': 'محافظ',
+    'mayor': 'شهردار',
+    'sniper': 'تک‌تیرانداز',
+    'psychologist': 'روانشناس',
+    'duel': 'دوئل',
+    'investigator_10': 'بازپرس',
+    'commando_10': 'تکاور',
+    'negotiator_10': 'مذاکره',
+    'custom': 'سناریوی دست‌ساز',
+  };
 
   @override
   void initState() {
     super.initState();
     _connect();
+  }
+
+  @override
+  void dispose() {
+    _chatController.dispose();
+    _chatScroll.dispose();
+    super.dispose();
   }
 
   Future<void> _connect() async {
@@ -45,11 +81,11 @@ class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
     final playerId = prefs.getString('mafia_radical_player_id');
     if (!mounted) return;
     if (token == null || token.isEmpty || playerId == null || playerId.isEmpty) {
-      setState(() {});
       return;
     }
     _token = token;
     await _loadRoomDetails(token);
+    if (!mounted) return;
     await ref.read(lobbyRealtimeProvider.notifier).join(
       roomId: widget.roomId,
       playerId: playerId,
@@ -65,26 +101,12 @@ class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
       ).timeout(const Duration(seconds: 15));
       if (response.statusCode < 200 || response.statusCode >= 300) return;
       final decoded = jsonDecode(response.body);
-      if (decoded is! Map) return;
-      final room = decoded['room'];
-      if (room is! Map || !mounted) return;
-      const titles = <String, String>{
-        'classic': 'کلاسیک', 'jack': 'جک', 'joker': 'جوکر',
-        'prosecutor': 'دادستان', 'zombie_20': 'زامبی ۲۰ نفره',
-        'hunter_15_20': 'شکارچی', 'royal_betrayal_12': 'پادشاهی خیانت',
-        'serial_killer': 'قاتل مستقل', 'godfather': 'پدرخوانده',
-        'guardian': 'محافظ', 'mayor': 'شهردار', 'sniper': 'تک‌تیرانداز',
-        'psychologist': 'روانشناس', 'duel': 'دوئل',
-        'investigator_10': 'بازپرس', 'commando_10': 'تکاور',
-        'negotiator_10': 'مذاکره', 'custom': 'سناریوی دست‌ساز',
-      };
+      if (decoded is! Map || decoded['room'] is! Map || !mounted) return;
+      final room = decoded['room'] as Map;
       final id = room['scenarioId']?.toString() ?? 'classic';
-      setState(() {
-        _scenarioTitle = titles[id] ?? id;
-        _roomCapacity = (room['maxPlayers'] as num?)?.toInt();
-      });
+      setState(() => _scenarioTitle = _scenarioTitles[id] ?? id);
     } catch (_) {
-      if (mounted) setState(() => _scenarioTitle = 'سناریوی اتاق');
+      // The live room snapshot remains authoritative; keep the default title.
     }
   }
 
@@ -102,274 +124,465 @@ class _LobbyRealtimeScreenState extends ConsumerState<LobbyRealtimeScreen> {
         final error = body is Map ? body['error'] : null;
         throw Exception(error is Map ? error['message'] : 'شروع بازی ناموفق بود.');
       }
-      if (!mounted) return;
-      context.go("/game/${widget.roomId}");
+      if (mounted) context.go('/game/${widget.roomId}');
     } catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+        );
+      }
     } finally {
       if (mounted) setState(() => _starting = false);
     }
+  }
+
+  void _sendChat() {
+    final text = _chatController.text.trim();
+    if (text.isEmpty) return;
+    ref.read(lobbyRealtimeProvider.notifier).sendChat(text);
+    _chatController.clear();
   }
 
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(lobbyRealtimeProvider);
     final controller = ref.read(lobbyRealtimeProvider.notifier);
+    final isWide = MediaQuery.sizeOf(context).width >= 700;
 
     return Scaffold(
-      backgroundColor: RadicalTheme.ink,
-      appBar: AppBar(
-        backgroundColor: RadicalTheme.panel,
-        title: Text('لابی — ${widget.roomId}'),
-        actions: [
-          _StatusBadge(status: state.status),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: Column(
-        children: [
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            color: RadicalTheme.panel3,
-            child: Text(
-              'سناریو: $_scenarioTitle${_roomCapacity == null ? '' : ' • ظرفیت: $_roomCapacity نفر'}',
-              style: const TextStyle(color: RadicalTheme.goldBright, fontWeight: FontWeight.bold),
+      backgroundColor: const Color(0xFF080909),
+      body: SafeArea(
+        child: Column(
+          children: [
+            _LobbyHeader(
+              roomCode: widget.roomId,
+              status: state.status,
+              readyCount: state.readyCount,
+              playerCount: state.players.length,
+              onExit: () {
+                controller.leave();
+                Navigator.of(context).maybePop();
+              },
             ),
-          ),
-          if (state.error != null)
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(10),
-              color: Colors.red.shade900,
-              child: Row(
-                children: [
-                  const Icon(Icons.error_outline, color: Colors.white),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      state.error!,
-                      style: const TextStyle(color: Colors.white),
-                    ),
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.close, color: Colors.white),
-                    onPressed: () => controller.clearError(),
-                  ),
-                ],
-              ),
+            Expanded(
+              child: isWide
+                  ? Row(
+                      children: [
+                        SizedBox(width: 190, child: _SettingsPanel(scenario: _scenarioTitle)),
+                        Expanded(child: _RoundTable(state: state)),
+                      ],
+                    )
+                  : _RoundTable(state: state),
             ),
-          Expanded(
-            child: state.players.isEmpty
-                ? const Center(
-                    child: CircularProgressIndicator(color: RadicalTheme.gold),
-                  )
-                : ListView.separated(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: state.players.length,
-                    separatorBuilder: (_, __) => const SizedBox(height: 8),
-                    itemBuilder: (_, i) => _PlayerTile(
-                      player: state.players[i],
-                      isMe: state.players[i].id == state.myId,
-                    ),
-                  ),
-          ),
-          _BottomBar(
-            state: state,
-            onReady: () => controller.toggleReady(),
-            onStart: _starting || _token == null ? null : _startOnlineGame,
-            onLeave: () {
-              controller.leave();
-              Navigator.of(context).maybePop();
-            },
-          ),
-        ],
+            _LobbyBottom(
+              state: state,
+              chatController: _chatController,
+              chatScroll: _chatScroll,
+              onSend: _sendChat,
+              onReady: controller.toggleReady,
+              onStart: _starting || _token == null ? null : _startOnlineGame,
+            ),
+          ],
+        ),
       ),
     );
   }
 }
-class _StatusBadge extends StatelessWidget {
-  const _StatusBadge({required this.status});
+
+class _LobbyHeader extends StatelessWidget {
+  const _LobbyHeader({
+    required this.roomCode,
+    required this.status,
+    required this.readyCount,
+    required this.playerCount,
+    required this.onExit,
+  });
+
+  final String roomCode;
   final LobbyConnectionStatus status;
+  final int readyCount;
+  final int playerCount;
+  final VoidCallback onExit;
 
   @override
   Widget build(BuildContext context) {
-    final Color color = switch (status) {
-      LobbyConnectionStatus.connected => Colors.green,
-      LobbyConnectionStatus.connecting => Colors.orange,
-      LobbyConnectionStatus.reconnecting => Colors.orange,
-      LobbyConnectionStatus.error => Colors.red,
-      LobbyConnectionStatus.disconnected => Colors.grey,
-    };
-    final String label = switch (status) {
-      LobbyConnectionStatus.connected => 'متصل',
-      LobbyConnectionStatus.connecting => 'اتصال...',
-      LobbyConnectionStatus.reconnecting => 'اتصال مجدد...',
-      LobbyConnectionStatus.error => 'خطا',
-      LobbyConnectionStatus.disconnected => 'قطع',
-    };
-
+    final connected = status == LobbyConnectionStatus.connected;
+    final color = connected ? const Color(0xFF48B85B) : const Color(0xFFE0A33C);
     return Container(
-      margin: const EdgeInsets.symmetric(vertical: 12),
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.2),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: color),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: const BoxDecoration(
+        color: Color(0xF0141515),
+        border: Border(bottom: BorderSide(color: Color(0xFF765222))),
       ),
       child: Row(
-        mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          IconButton(
+            onPressed: onExit,
+            icon: const Icon(Icons.arrow_back, color: Color(0xFFE8C17B)),
           ),
-          const SizedBox(width: 6),
-          Text(label, style: const TextStyle(color: Colors.white, fontSize: 12)),
+          const SizedBox(width: 4),
+          const Expanded(
+            child: Text('لابی دوستانه',
+              style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Text('کد لابی: $roomCode',
+                style: const TextStyle(color: Color(0xFFD8C18F), fontSize: 12)),
+              Text(connected ? 'در انتظار شروع بازی' : _statusText(status),
+                style: TextStyle(color: color, fontSize: 11)),
+            ],
+          ),
+          const SizedBox(width: 10),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+            decoration: BoxDecoration(
+              border: Border.all(color: const Color(0xFF8C6936)),
+              borderRadius: BorderRadius.circular(9),
+            ),
+            child: Text('$playerCount / 10',
+              style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  static String _statusText(LobbyConnectionStatus status) => switch (status) {
+    LobbyConnectionStatus.connecting => 'در حال اتصال...',
+    LobbyConnectionStatus.reconnecting => 'اتصال مجدد...',
+    LobbyConnectionStatus.error => 'خطای اتصال',
+    LobbyConnectionStatus.disconnected => 'قطع اتصال',
+    LobbyConnectionStatus.connected => 'متصل',
+  };
+}
+
+class _SettingsPanel extends StatelessWidget {
+  const _SettingsPanel({required this.scenario});
+  final String scenario;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.all(10),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: const Color(0xE5101111),
+        border: Border.all(color: const Color(0xFF604A2C)),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('تنظیمات بازی', style: TextStyle(color: Color(0xFFE7C17C), fontWeight: FontWeight.bold)),
+          const SizedBox(height: 14),
+          _SettingLine(label: 'سناریو', value: scenario),
+          _SettingLine(label: 'نقش‌ها', value: 'پیش‌فرض'),
+          const _SettingLine(label: 'زمان روز', value: '۱۲۰ ثانیه'),
+          const _SettingLine(label: 'زمان شب', value: '۶۰ ثانیه'),
+          const _SettingLine(label: 'ویس چت', value: 'فعال'),
+          const Spacer(),
+          const Text('تنظیمات از میزبان اتاق دریافت می‌شود.',
+            style: TextStyle(color: Colors.white54, fontSize: 11)),
         ],
       ),
     );
   }
 }
 
-class _PlayerTile extends StatelessWidget {
-  const _PlayerTile({
-    required this.player,
-    required this.isMe,
-  });
+class _SettingLine extends StatelessWidget {
+  const _SettingLine({required this.label, required this.value});
+  final String label;
+  final String value;
 
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: 12),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(child: Text(label, style: const TextStyle(color: Colors.white60, fontSize: 12))),
+        Flexible(child: Text(value, textAlign: TextAlign.end,
+          style: const TextStyle(color: Color(0xFFE0BB77), fontSize: 12))),
+      ],
+    ),
+  );
+}
+
+class _RoundTable extends StatelessWidget {
+  const _RoundTable({required this.state});
+  final LobbyRealtimeState state;
+
+  static const _gold = Color(0xFFD4A34E);
+  static const _seatAngles = <double>[
+    -1.5708, -0.9425, -0.3142, 0.3142, 0.9425,
+    1.5708, 2.1991, 2.8274, 3.4558, 4.0841,
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final width = constraints.maxWidth;
+      final height = constraints.maxHeight;
+      final diameter = (width < height ? width : height) * 0.52;
+      final center = Offset(width / 2, height / 2);
+      final radiusX = (width * 0.39).clamp(75.0, 260.0).toDouble();
+      final radiusY = (height * 0.36).clamp(90.0, 280.0).toDouble();
+      final players = [...state.players]..sort((a, b) => a.seat.compareTo(b.seat));
+
+      return Stack(
+        alignment: Alignment.center,
+        children: [
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: RadialGradient(
+                  colors: [const Color(0xFF24180F).withValues(alpha: .72), const Color(0xFF080909)],
+                  radius: .9,
+                ),
+              ),
+            ),
+          ),
+          Container(
+            width: diameter,
+            height: diameter * .76,
+            decoration: BoxDecoration(
+              shape: BoxShape.rectangle,
+              borderRadius: BorderRadius.circular(180),
+              gradient: const RadialGradient(colors: [Color(0xFF5A321D), Color(0xFF1C100B)]),
+              border: Border.all(color: _gold.withValues(alpha: .65), width: 5),
+              boxShadow: const [BoxShadow(color: Colors.black87, blurRadius: 24, spreadRadius: 5)],
+            ),
+            child: const Center(
+              child: Text('MAFIA\nRADICAL',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Color(0xFF9C7040), fontSize: 25, height: 1.0,
+                  fontWeight: FontWeight.w900, letterSpacing: 2)),
+            ),
+          ),
+          for (var i = 0; i < players.length && i < 10; i++)
+            Positioned(
+              left: (center.dx + radiusX * math.cos(_seatAngles[i]) - 47).clamp(0.0, width - 94).toDouble(),
+              top: (center.dy + radiusY * math.sin(_seatAngles[i]) - 50).clamp(0.0, height - 100).toDouble(),
+              child: _SeatCard(player: players[i], isMe: players[i].id == state.myId),
+            ),
+          if (players.isEmpty)
+            const Text('در انتظار ورود بازیکنان...',
+              style: TextStyle(color: Colors.white70, fontSize: 13)),
+          Positioned(
+            bottom: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 7),
+              decoration: BoxDecoration(
+                color: const Color(0xE5141110),
+                border: Border.all(color: _gold.withValues(alpha: .7)),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text('جایگاه گرداننده • آماده: ${state.readyCount}/${state.players.length}',
+                style: const TextStyle(color: Color(0xFFE0BB77), fontSize: 12)),
+            ),
+          ),
+        ],
+      );
+    });
+  }
+
+
+}
+
+class _SeatCard extends StatelessWidget {
+  const _SeatCard({required this.player, required this.isMe});
   final LobbyPlayerRT player;
   final bool isMe;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isMe ? RadicalTheme.panel3 : RadicalTheme.panel,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: player.ready ? Colors.green : RadicalTheme.line,
-          width: player.ready ? 2 : 1,
-        ),
-      ),
-      child: Row(
+    const gold = Color(0xFFD5A653);
+    return SizedBox(
+      width: 94,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         children: [
-          CircleAvatar(
-            backgroundColor: RadicalTheme.violet,
-            child: Text(
-              player.name.isNotEmpty ? player.name.characters.first : '?',
-              style: const TextStyle(color: Colors.white),
-            ),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              Container(
+                width: 62,
+                height: 62,
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: player.ready ? Colors.green : gold, width: 2),
+                  boxShadow: const [BoxShadow(color: Colors.black87, blurRadius: 8)],
+                ),
+                child: ClipOval(
+                  child: player.avatarUrl != null && player.avatarUrl!.startsWith('http')
+                      ? Image.network(player.avatarUrl!, fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => _AvatarFallback(name: player.name))
+                      : _AvatarFallback(name: player.name),
+                ),
+              ),
+              Positioned(
+                left: -7,
+                top: -4,
+                child: CircleAvatar(
+                  radius: 13,
+                  backgroundColor: const Color(0xFF171717),
+                  foregroundColor: gold,
+                  child: Text('${player.seat + 1}', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                ),
+              ),
+              if (player.isHost)
+                const Positioned(right: -5, top: -7,
+                  child: Icon(Icons.workspace_premium, color: gold, size: 23)),
+            ],
           ),
-          const SizedBox(width: 12),
-          Expanded(
+          const SizedBox(height: 4),
+          Container(
+            width: 94,
+            padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 5),
+            decoration: BoxDecoration(
+              color: const Color(0xED111212),
+              border: Border.all(color: gold.withValues(alpha: .35)),
+              borderRadius: BorderRadius.circular(7),
+            ),
             child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        player.name,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                    if (player.isHost) ...[
-                      const SizedBox(width: 6),
-                      const Icon(Icons.star, color: RadicalTheme.gold, size: 16),
-                    ],
-                    if (isMe) ...[
-                      const SizedBox(width: 6),
-                      const Text('(من)',
-                          style: TextStyle(
-                              color: RadicalTheme.smoke, fontSize: 12)),
-                    ],
-                  ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  'صندلی ${player.seat + 1}',
-                  style: const TextStyle(color: RadicalTheme.smoke, fontSize: 12),
-                ),
+                Text(player.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(color: Colors.white, fontSize: 11, fontWeight: FontWeight.w600)),
+                const SizedBox(height: 2),
+                Text(player.ready ? 'آماده' : 'در انتظار',
+                  style: TextStyle(color: player.ready ? Colors.green : Colors.white54, fontSize: 10)),
+                if (isMe)
+                  const Text('شما', style: TextStyle(color: gold, fontSize: 9)),
               ],
             ),
           ),
-          if (player.ready)
-            const Icon(Icons.check_circle, color: Colors.green)
-          else
-            const Icon(Icons.hourglass_empty, color: RadicalTheme.smoke),
         ],
       ),
     );
   }
 }
 
-class _BottomBar extends StatelessWidget {
-  const _BottomBar({
+class _AvatarFallback extends StatelessWidget {
+  const _AvatarFallback({required this.name});
+  final String name;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    color: const Color(0xFF29221B),
+    alignment: Alignment.center,
+    child: Text(name.isEmpty ? '?' : name.characters.first,
+      style: const TextStyle(color: Color(0xFFE2C18B), fontSize: 23, fontWeight: FontWeight.bold)),
+  );
+}
+
+class _LobbyBottom extends StatelessWidget {
+  const _LobbyBottom({
     required this.state,
+    required this.chatController,
+    required this.chatScroll,
+    required this.onSend,
     required this.onReady,
     required this.onStart,
-    required this.onLeave,
   });
 
   final LobbyRealtimeState state;
+  final TextEditingController chatController;
+  final ScrollController chatScroll;
+  final VoidCallback onSend;
   final VoidCallback onReady;
   final VoidCallback? onStart;
-  final VoidCallback onLeave;
 
   @override
   Widget build(BuildContext context) {
-    final canStart = state.isHost && state.allReady;
-
+    final isHost = state.isHost;
     return Container(
-      padding: const EdgeInsets.all(12),
       decoration: const BoxDecoration(
-        color: Colors.red,
-        border: Border(top: BorderSide(color: Colors.yellow, width: 3)),
+        color: Color(0xF00D0F0F),
+        border: Border(top: BorderSide(color: Color(0xFF74542B))),
       ),
+      padding: const EdgeInsets.fromLTRB(10, 7, 10, 8),
       child: SafeArea(
         top: false,
-        child: Row(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
           children: [
-            TextButton.icon(
-              onPressed: onLeave,
-              icon: const Icon(Icons.exit_to_app, color: RadicalTheme.smoke),
-              label: const Text('خروج',
-                  style: TextStyle(color: RadicalTheme.smoke)),
+            SizedBox(
+              height: 42,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: const ['😀', '😭', '😍', '😎', '😡', '😱', '👏', '👍', '👎', '❤️', '🔥', '👑']
+                    .map((emoji) => Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 5),
+                      child: Center(child: Text(emoji, style: const TextStyle(fontSize: 25))),
+                    )).toList(),
+              ),
             ),
-            const Spacer(),
-            Text(
-              '${state.readyCount}/${state.players.length}',
-              style: const TextStyle(color: RadicalTheme.smoke),
-            ),
-            const SizedBox(width: 12),
-            if (state.isHost)
-              ElevatedButton.icon(
-                onPressed: canStart ? onStart : null,
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('شروع بازی'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: RadicalTheme.gold,
-                  foregroundColor: Colors.black,
+            if (state.chatMessages.isNotEmpty)
+              SizedBox(
+                height: 76,
+                child: ListView.builder(
+                  controller: chatScroll,
+                  itemCount: state.chatMessages.length,
+                  itemBuilder: (_, index) => Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2, horizontal: 5),
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: Text(state.chatMessages[index],
+                        maxLines: 2, overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                    ),
+                  ),
                 ),
               )
             else
-              ElevatedButton.icon(
-                onPressed: onReady,
-                icon: Icon(state.amReady ? Icons.cancel : Icons.check),
-                label: Text(state.amReady ? 'لغو آماده' : 'آماده'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: state.amReady
-                      ? Colors.red.shade700
-                      : Colors.green.shade700,
-                  foregroundColor: Colors.white,
+              const SizedBox(height: 5),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: chatController,
+                    textInputAction: TextInputAction.send,
+                    onSubmitted: (_) => onSend(),
+                    style: const TextStyle(color: Colors.white),
+                    decoration: InputDecoration(
+                      hintText: 'پیام خود را وارد کنید...',
+                      hintStyle: const TextStyle(color: Colors.white38, fontSize: 12),
+                      filled: true,
+                      fillColor: const Color(0xFF171919),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 13, vertical: 10),
+                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFF70542E))),
+                      enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(10),
+                        borderSide: const BorderSide(color: Color(0xFF70542E))),
+                    ),
+                  ),
                 ),
-              ),
+                const SizedBox(width: 8),
+                IconButton(
+                  onPressed: onSend,
+                  icon: const Icon(Icons.send, color: Color(0xFFE4B65E)),
+                ),
+                const SizedBox(width: 4),
+                if (isHost)
+                  ElevatedButton(
+                    onPressed: state.allReady ? onStart : null,
+                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFD6A34E), foregroundColor: Colors.black),
+                    child: const Text('شروع'),
+                  )
+                else
+                  ElevatedButton(
+                    onPressed: onReady,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: state.amReady ? Colors.red.shade800 : Colors.green.shade800,
+                      foregroundColor: Colors.white,
+                    ),
+                    child: Text(state.amReady ? 'لغو آمادگی' : 'آماده‌ام'),
+                  ),
+              ],
+            ),
           ],
         ),
       ),
