@@ -1,4 +1,3 @@
-
 name: Build Mafia Radical APK
 
 on:
@@ -16,11 +15,19 @@ permissions:
   id-token: write
   attestations: write
 
+concurrency:
+  group: mafia-android-build-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  MAFIA_API_BASE_URL: https://api.yh-avid.ir
+  MAFIA_WS_URL: wss://api.yh-avid.ir/lobby
+  MAFIA_USE_MOCK: "false"
+
 jobs:
   backend-check:
     name: Backend Checks
     runs-on: ubuntu-latest
-
     defaults:
       run:
         working-directory: backend
@@ -39,14 +46,14 @@ jobs:
       - name: Install backend dependencies
         run: npm ci
 
-      - name: Backend check
+      - name: Run backend static checks
         run: npm run check
 
-      - name: Backend tests
+      - name: Run backend tests
         run: npm test
 
   build:
-    name: Build Signed Android APK
+    name: Build Android APK
     runs-on: ubuntu-latest
     needs: backend-check
 
@@ -59,6 +66,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+          cache: gradle
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -67,8 +75,11 @@ jobs:
           flutter-version: "3.47.7"
           cache: true
 
-      - name: Flutter doctor
-        run: flutter doctor -v
+      - name: Show toolchain versions
+        run: |
+          flutter --version
+          java -version
+          flutter doctor -v
 
       - name: Get Flutter dependencies
         run: flutter pub get
@@ -92,6 +103,16 @@ jobs:
       - name: Generate application icons
         run: bash tool/gen_icons.sh
 
+      # Pull requests build an unsigned debug APK. Release signing secrets
+      # are intentionally not exposed to pull-request workflows.
+      - name: Build debug APK for pull requests
+        if: github.event_name == 'pull_request'
+        run: |
+          flutter build apk --debug \
+            --dart-define=MAFIA_API_BASE_URL="$MAFIA_API_BASE_URL" \
+            --dart-define=MAFIA_WS_URL="$MAFIA_WS_URL" \
+            --dart-define=MAFIA_USE_MOCK="$MAFIA_USE_MOCK"
+
       - name: Validate Android signing secrets
         if: github.event_name != 'pull_request'
         env:
@@ -100,22 +121,21 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          test -n "$KEYSTORE_BASE64"
-          test -n "$KEYSTORE_PASSWORD"
-          test -n "$KEY_ALIAS"
-          test -n "$KEY_PASSWORD"
-          echo "Android signing secrets are configured."
+          test -n "$KEYSTORE_BASE64" || { echo "Missing KEYSTORE_BASE64"; exit 1; }
+          test -n "$KEYSTORE_PASSWORD" || { echo "Missing KEYSTORE_PASSWORD"; exit 1; }
+          test -n "$KEY_ALIAS" || { echo "Missing KEY_ALIAS"; exit 1; }
+          test -n "$KEY_PASSWORD" || { echo "Missing KEY_PASSWORD"; exit 1; }
+          echo "All required Android signing secrets are present."
 
-   
       - name: Decode Android keystore
         if: github.event_name != 'pull_request'
         env:
           KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
         run: |
-          mkdir -p android/app
-          echo "$KEYSTORE_BASE64" | base64 --decode > android/app/mafia-release.jks
+          install -d -m 700 android/app
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > android/app/mafia-release.jks
           test -s android/app/mafia-release.jks
-
+          chmod 600 android/app/mafia-release.jks
 
       - name: Create Android key properties
         if: github.event_name != 'pull_request'
@@ -124,57 +144,58 @@ jobs:
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD" > android/key.properties
-          printf 'keyPassword=%s\n' "$KEY_PASSWORD" >> android/key.properties
-          printf 'keyAlias=%s\n' "$KEY_ALIAS" >> android/key.properties
-          printf 'storeFile=mafia-release.jks\n' >> android/key.properties
+          umask 077
+          {
+            printf 'storePassword=%s\n' "$KEYSTORE_PASSWORD"
+            printf 'keyPassword=%s\n' "$KEY_PASSWORD"
+            printf 'keyAlias=%s\n' "$KEY_ALIAS"
+            # Gradle's file(...) is evaluated from android/app, so this
+            # filename resolves to android/app/mafia-release.jks.
+            printf 'storeFile=mafia-release.jks\n'
+          } > android/key.properties
+          test -s android/key.properties
 
-  
-  
-      - name: Verify APK signature
+      - name: Build signed release APK
+        if: github.event_name != 'pull_request'
+        run: |
+          flutter build apk --release \
+            --build-number="$GITHUB_RUN_NUMBER" \
+            --dart-define=MAFIA_API_BASE_URL="$MAFIA_API_BASE_URL" \
+            --dart-define=MAFIA_WS_URL="$MAFIA_WS_URL" \
+            --dart-define=MAFIA_USE_MOCK="$MAFIA_USE_MOCK"
+
+      - name: Verify APK exists
+        shell: bash
+        run: |
+          APK_PATH="build/app/outputs/flutter-apk/app-${{ github.event_name == 'pull_request' && 'debug' || 'release' }}.apk"
+          if [ ! -s "$APK_PATH" ]; then
+            echo "ERROR: Expected APK was not generated: $APK_PATH"
+            echo "Available APK files:"
+            find build -type f -name '*.apk' -print 2>/dev/null || true
+            exit 1
+          fi
+          echo "APK generated successfully: $APK_PATH"
+          ls -lh "$APK_PATH"
+
+      - name: Verify release APK signature
         if: github.event_name != 'pull_request'
         shell: bash
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
-
-          APKSIGNER="$(find "$SDK_ROOT/build-tools" \
-            -type f -name apksigner -print -quit)"
+          APKSIGNER="$(find "$SDK_ROOT/build-tools" -type f -name apksigner -print -quit 2>/dev/null || true)"
 
           if [ -z "$APKSIGNER" ]; then
-            echo "ERROR: apksigner was not found in Android SDK Build Tools."
-            echo "SDK_ROOT=$SDK_ROOT"
-            find "$SDK_ROOT/build-tools" -maxdepth 2 -type f -print || true
+            echo "ERROR: apksigner was not found."
+            echo "ANDROID_HOME=$ANDROID_HOME"
+            echo "ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT"
+            find "$SDK_ROOT" -type f -name apksigner -print 2>/dev/null || true
             exit 1
           fi
 
-          echo "Using apksigner: $APKSIGNER"
-
-          "$APKSIGNER" verify --verbose --print-certs \
-            build/app/outputs/flutter-apk/app-release.apk
-
-            --build-number="${GITHUB_RUN_NUMBER}" \
-            --dart-define=MAFIA_API_BASE_URL=https://api.yh-avid.ir \
-            --dart-define=MAFIA_WS_URL=wss://api.yh-avid.ir/lobby \
-            --dart-define=MAFIA_USE_MOCK=false
-
-      - name: Build debug APK for pull requests
-        if: github.event_name == 'pull_request'
-        run: |
-          flutter build apk --debug \
-            --dart-define=MAFIA_API_BASE_URL=https://api.yh-avid.ir \
-            --dart-define=MAFIA_WS_URL=wss://api.yh-avid.ir/lobby \
-            --dart-define=MAFIA_USE_MOCK=false
-
-      - name: Verify APK exists
-        run: |
-          test -s build/app/outputs/flutter-apk/app-*.apk
-          ls -lh build/app/outputs/flutter-apk/
-
-      - name: Verify APK signature
-        if: github.event_name != 'pull_request'
-        run: |
-          apksigner verify --verbose --print-certs \
-            build/app/outputs/flutter-apk/app-release.apk
+          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
+          test -s "$APK_PATH"
+          echo "Verifying: $APK_PATH"
+          "$APKSIGNER" verify --verbose --print-certs "$APK_PATH"
 
       - name: Generate build provenance
         if: github.event_name != 'pull_request'
@@ -185,14 +206,14 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: mafia-radical-apk-${{ github.run_number }}
+          name: mafia-radical-${{ github.event_name == 'pull_request' && 'debug' || 'release' }}-apk-${{ github.run_number }}
           path: build/app/outputs/flutter-apk/*.apk
           if-no-files-found: error
           retention-days: 14
 
-      
       - name: Cleanup signing files
         if: always()
+        shell: bash
         run: |
           rm -f android/app/mafia-release.jks
           rm -f android/key.properties
