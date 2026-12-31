@@ -29,10 +29,12 @@ class LobbySocket {
   final _statusCtrl = StreamController<LobbyConnectionStatus>.broadcast();
   final _playersCtrl = StreamController<List<LobbyPlayerRT>>.broadcast();
   final _errorCtrl = StreamController<String>.broadcast();
+  final _chatCtrl = StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<LobbyConnectionStatus> get statusStream => _statusCtrl.stream;
   Stream<List<LobbyPlayerRT>> get playersStream => _playersCtrl.stream;
   Stream<String> get errorStream => _errorCtrl.stream;
+  Stream<Map<String, dynamic>> get chatStream => _chatCtrl.stream;
 
   bool get isConnected => _channel != null;
 
@@ -105,6 +107,7 @@ class LobbySocket {
           _errorCtrl.add(data['message'] as String? ?? data['code'] as String? ?? 'خطای ناشناخته');
           break;
         case 'chat':
+          _chatCtrl.add(Map<String, dynamic>.from(data));
           break;
         default:
           // نادیده گرفتن پیام‌های ناشناخته
@@ -162,5 +165,6 @@ class LobbySocket {
     await _statusCtrl.close();
     await _playersCtrl.close();
     await _errorCtrl.close();
+    await _chatCtrl.close();
   }
 }
