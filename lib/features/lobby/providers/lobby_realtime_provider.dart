@@ -25,6 +25,7 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
   StreamSubscription? _statusSub;
   StreamSubscription? _playersSub;
   StreamSubscription? _errorSub;
+  StreamSubscription? _chatSub;
   int _joinGeneration = 0;
 
   Future<void> join({
@@ -36,15 +37,18 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
     final previousStatusSub = _statusSub;
     final previousPlayersSub = _playersSub;
     final previousErrorSub = _errorSub;
+    final previousChatSub = _chatSub;
     final previousSocket = _socket;
     _statusSub = null;
     _playersSub = null;
     _errorSub = null;
+    _chatSub = null;
     _socket = null;
 
     await previousStatusSub?.cancel();
     await previousPlayersSub?.cancel();
     await previousErrorSub?.cancel();
+    await previousChatSub?.cancel();
     await previousSocket?.dispose();
     if (!mounted || generation != _joinGeneration) return;
 
@@ -70,6 +74,16 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
       }
     });
 
+    _chatSub = socket.chatStream.listen((message) {
+      if (mounted && identical(_socket, socket)) {
+        final username = message['username']?.toString() ?? 'بازیکن';
+        final body = message['text']?.toString() ?? '';
+        if (body.isNotEmpty) {
+          state = state.copyWith(chatMessages: [...state.chatMessages, '$username: $body']);
+        }
+      }
+    });
+
     _errorSub = socket.errorStream.listen((error) {
       if (mounted && identical(_socket, socket)) {
         state = state.copyWith(error: error);
@@ -91,15 +105,18 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
     final statusSub = _statusSub;
     final playersSub = _playersSub;
     final errorSub = _errorSub;
+    final chatSub = _chatSub;
     final socket = _socket;
     _statusSub = null;
     _playersSub = null;
     _errorSub = null;
+    _chatSub = null;
     _socket = null;
 
     await statusSub?.cancel();
     await playersSub?.cancel();
     await errorSub?.cancel();
+    await chatSub?.cancel();
     await socket?.dispose();
     if (mounted) state = const LobbyRealtimeState();
   }
@@ -139,6 +156,7 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
     _statusSub?.cancel();
     _playersSub?.cancel();
     _errorSub?.cancel();
+    _chatSub?.cancel();
     _socket?.dispose();
     super.dispose();
   }
