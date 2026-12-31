@@ -59,6 +59,7 @@ class LobbyRealtimeState extends Equatable {
   final String? roomId;
   final String? myId;
   final List<LobbyPlayerRT> players;
+  final List<String> chatMessages;
   final String? error;
   final DateTime? lastUpdate;
 
@@ -67,6 +68,7 @@ class LobbyRealtimeState extends Equatable {
     this.roomId,
     this.myId,
     this.players = const [],
+    this.chatMessages = const [],
     this.error,
     this.lastUpdate,
   });
@@ -76,6 +78,7 @@ class LobbyRealtimeState extends Equatable {
     String? roomId,
     String? myId,
     List<LobbyPlayerRT>? players,
+    List<String>? chatMessages,
     String? error,
     DateTime? lastUpdate,
   }) =>
@@ -84,6 +87,7 @@ class LobbyRealtimeState extends Equatable {
         roomId: roomId ?? this.roomId,
         myId: myId ?? this.myId,
         players: players ?? this.players,
+        chatMessages: chatMessages ?? this.chatMessages,
         error: error,
         lastUpdate: lastUpdate ?? this.lastUpdate,
       );
@@ -104,5 +108,5 @@ class LobbyRealtimeState extends Equatable {
 
   @override
   List<Object?> get props =>
-      [status, roomId, myId, players, error, lastUpdate];
+      [status, roomId, myId, players, chatMessages, error, lastUpdate];
 }
