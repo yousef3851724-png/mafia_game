@@ -105,6 +105,19 @@ jobs:
 
       # Pull requests build an unsigned debug APK. Release signing secrets
       # are intentionally not exposed to pull-request workflows.
+      - name: Provide non-secret Gradle signing placeholders for pull requests
+        if: github.event_name == 'pull_request'
+        run: |
+          # The current Gradle script eagerly configures the release signing
+          # block even for debug builds. These placeholders let PR debug builds
+          # configure Gradle without exposing release credentials.
+          {
+            printf 'storePassword=not-used-for-debug-build\\n'
+            printf 'keyPassword=not-used-for-debug-build\\n'
+            printf 'keyAlias=not-used-for-debug-build\\n'
+            printf 'storeFile=mafia-release.jks\\n'
+          } > android/key.properties
+
       - name: Build debug APK for pull requests
         if: github.event_name == 'pull_request'
         run: |
