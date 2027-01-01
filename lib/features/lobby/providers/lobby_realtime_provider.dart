@@ -6,7 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../data/lobby_socket.dart';
 import '../domain/lobby_realtime_state.dart';
 
-const kLobbyWsUrl = String.fromEnvironment('MAFIA_WS_URL', defaultValue: 'wss://api.yh-avid.ir/lobby');
+const kLobbyWsUrl = String.fromEnvironment('MAFIA_WS_URL',
+    defaultValue: 'wss://api.yh-avid.ir/lobby');
 const kLobbyUseMock = bool.fromEnvironment('MAFIA_USE_MOCK', defaultValue: false);
 
 final lobbyRealtimeProvider =
@@ -67,10 +68,7 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
 
     _playersSub = socket.playersStream.listen((players) {
       if (mounted && identical(_socket, socket)) {
-        state = state.copyWith(
-          players: players,
-          lastUpdate: DateTime.now(),
-        );
+        state = state.copyWith(players: players, lastUpdate: DateTime.now());
       }
     });
 
@@ -78,11 +76,33 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
       if (mounted && identical(_socket, socket)) {
         final username = message['username']?.toString() ?? 'بازیکن';
         final text = message['text']?.toString() ?? '';
-        if (text.isNotEmpty) {
-          state = state.copyWith(
-            chatMessages: [...state.chatMessages, '$username: $text'],
-          );
+        if (text.isEmpty) return;
+
+        final senderId =
+            message['playerId']?.toString() ?? message['id']?.toString();
+        LobbyPlayerRT? sender;
+        for (final p in state.players) {
+          if ((senderId != null && p.id == senderId) || p.name == username) {
+            sender = p;
+            break;
+          }
         }
+        final isHost = (message['isHost'] as bool?) ?? sender?.isHost ?? false;
+        final avatarUrl =
+            message['avatarUrl']?.toString() ?? sender?.avatarUrl;
+
+        state = state.copyWith(
+          chatMessages: [
+            ...state.chatMessages,
+            LobbyChatMessage(
+              sender: username,
+              text: text,
+              time: DateTime.now(),
+              avatarUrl: avatarUrl,
+              isHost: isHost,
+            ),
+          ],
+        );
       }
     });
 
@@ -92,11 +112,7 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
       }
     });
 
-    await socket.connect(
-      roomId: roomId,
-      playerId: playerId,
-      token: token,
-    );
+    await socket.connect(roomId: roomId, playerId: playerId, token: token);
 
     if (!mounted || generation != _joinGeneration) return;
     state = state.copyWith(roomId: roomId, myId: playerId);
@@ -124,8 +140,6 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
   }
 
   void toggleReady() {
-    // The server's players snapshot is authoritative; do not optimistically
-    // mutate local readiness before the server confirms the change.
     _socket?.setReady(!state.amReady);
   }
 
@@ -167,19 +181,15 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
 final lobbyStatusProvider = Provider.autoDispose<LobbyConnectionStatus>(
   (ref) => ref.watch(lobbyRealtimeProvider.select((s) => s.status)),
 );
-
 final lobbyPlayersProvider = Provider.autoDispose<List<LobbyPlayerRT>>(
   (ref) => ref.watch(lobbyRealtimeProvider.select((s) => s.players)),
 );
-
 final lobbyAmReadyProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(lobbyRealtimeProvider.select((s) => s.amReady)),
 );
-
 final lobbyIsHostProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(lobbyRealtimeProvider.select((s) => s.isHost)),
 );
-
 final lobbyAllReadyProvider = Provider.autoDispose<bool>(
   (ref) => ref.watch(lobbyRealtimeProvider.select((s) => s.allReady)),
 );
