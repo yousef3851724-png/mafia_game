@@ -10,10 +10,10 @@ pluginManagement {
 
     repositories {
         // ۱. میرورهای ایرانی (اولویت اول برای سرعت)
-        // // // maven { url = uri("https://maven.myket.ir") }
-        // // // maven { url = uri("https://maven.devneeds.ir") }
-        // // // maven { url = uri("https://gradle.iranrepo.ir") }
-        // // // maven { url = uri("https://gradle.jamko.ir") }
+        // // // // maven { url = uri("https://maven.myket.ir") }
+        // // // // maven { url = uri("https://maven.devneeds.ir") }
+        // // // // maven { url = uri("https://gradle.iranrepo.ir") }
+        // // // // maven { url = uri("https://gradle.jamko.ir") }
         
         
         // منابع رسمی Gradle
