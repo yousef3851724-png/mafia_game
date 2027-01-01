@@ -7,7 +7,6 @@ const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
 const rateLimit = require('express-rate-limit');
-const argon2 = require('argon2');
 const { z } = require('zod');
 const { WebSocketServer, WebSocket } = require('ws');
 const { loadConfig } = require('./config');
@@ -20,6 +19,8 @@ const { startGameState, applyGameAction, advanceExpiredPhase } = require('./game
 const { createModerationRouter } = require('./moderation');
 const { createPaymentsRouter } = require('./payments');
 const { INITIAL_PLAYER_WALLET } = require('./wallet');
+const { normalizePhone, hashCode, generateCode } = require('./phone-auth');
+const { sendOtpSms } = require('./sms');
 const OpenAI = require('openai');
 
 const config = loadConfig();
@@ -55,12 +56,13 @@ function publicPlayer(row) {
     id: row.id, username: row.username, referralCode: row.referral_code,
     level: row.level, xp: row.xp, coins: row.coins, diamonds: row.diamonds,
     gamesPlayed: row.games_played, gamesWon: row.games_won,
-    avatarId: row.avatar_id, frameId: row.frame_id, isGuest: row.is_guest === true
+    avatarId: row.avatar_id, frameId: row.frame_id, isGuest: row.is_guest === true,
+    phone: row.phone || null
   };
 }
 async function getPlayer(playerId) {
   const result = await pool.query(
-    'SELECT id, username, referral_code, level, xp, coins, diamonds, games_played, games_won, avatar_id, frame_id, is_guest FROM players WHERE id = $1',
+    'SELECT id, username, referral_code, level, xp, coins, diamonds, games_played, games_won, avatar_id, frame_id, is_guest, phone FROM players WHERE id = $1',
     [playerId]
   );
   return result.rows[0] || null;
@@ -148,72 +150,121 @@ app.get('/health', async (_req, res) => {
   }
 });
 
-app.post('/api/v1/auth/register', authLimiter, async (req, res, next) => {
+// ---- Phone OTP Auth ----
+const otpLimiter = rateLimit({ windowMs: 15 * 60_000, limit: 30, standardHeaders: 'draft-8', legacyHeaders: false });
+
+app.post('/api/v1/auth/request-otp', otpLimiter, async (req, res, next) => {
   try {
-    const input = z.object({
-      username: usernameSchema,
-      password: passwordSchema,
-      referralCode: z.string().trim().max(12).optional()
-    }).safeParse(req.body);
-    if (!input.success) return fail(res, 400, 'VALIDATION_ERROR', 'نام کاربری یا گذرواژه معتبر نیست.');
-    const username = input.data.username;
-    const referral = input.data.referralCode ? await pool.query(
-      'SELECT id FROM players WHERE referral_code = $1', [input.data.referralCode.toUpperCase()]
-    ) : null;
-    if (input.data.referralCode && !referral.rows[0]) return fail(res, 400, 'INVALID_REFERRAL', 'کد دعوت معتبر نیست.');
-    const id = crypto.randomUUID();
-    const referralCode = 'MR-' + crypto.randomBytes(4).toString('hex').toUpperCase();
-    const passwordHash = await argon2.hash(input.data.password, { type: argon2.argon2id });
-    let inserted;
-    try {
-      inserted = await pool.query(
-        `INSERT INTO players(id, username, username_normalized, password_hash, referral_code, referred_by, coins, diamonds)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-         RETURNING id, username, referral_code, level, xp, coins, diamonds, games_played, games_won, avatar_id, frame_id`,
-        [id, username, username.toLocaleLowerCase(), passwordHash, referralCode, referral?.rows[0]?.id || null, INITIAL_PLAYER_WALLET.coins, INITIAL_PLAYER_WALLET.diamonds]
+    const phone = normalizePhone(req.body && req.body.phone);
+    if (!phone) return fail(res, 400, 'INVALID_PHONE', 'شماره موبایل معتبر نیست.');
+
+    const recent = await pool.query(
+      `SELECT 1 FROM otp_codes
+        WHERE phone = $1 AND created_at > NOW() - ($2 || ' seconds')::interval
+        LIMIT 1`,
+      [phone, String(config.OTP_RESEND_SECONDS)]
+    );
+    if (recent.rowCount > 0) {
+      return fail(res, 429, 'RATE_LIMITED', 'کمی صبر کنید و دوباره امتحان کنید.');
+    }
+
+    const code = generateCode();
+    const hash = hashCode(config.OTP_SECRET, code);
+
+    await pool.query(
+      `INSERT INTO otp_codes (phone, code_hash, expires_at)
+       VALUES ($1, $2, NOW() + ($3 || ' seconds')::interval)`,
+      [phone, hash, String(config.OTP_TTL_SECONDS)]
+    );
+
+    await sendOtpSms(phone, code);
+
+    await pool.query(
+      `INSERT INTO auth_audit (phone, action, ip) VALUES ($1, 'request_otp', $2)`,
+      [phone, req.ip || null]
+    );
+
+    return res.json({ ok: true, ttl: config.OTP_TTL_SECONDS });
+  } catch (error) { next(error); }
+});
+
+app.post('/api/v1/auth/verify-otp', otpLimiter, async (req, res, next) => {
+  try {
+    const phone = normalizePhone(req.body && req.body.phone);
+    const code = String((req.body && req.body.code) || '').trim();
+    if (!phone || !/^[0-9]{6}$/.test(code)) {
+      return fail(res, 400, 'INVALID_INPUT', 'شماره یا کد معتبر نیست.');
+    }
+
+    const rowResult = await pool.query(
+      `SELECT id, code_hash, attempts
+         FROM otp_codes
+        WHERE phone = $1 AND consumed_at IS NULL AND expires_at > NOW()
+        ORDER BY created_at DESC LIMIT 1`,
+      [phone]
+    );
+    const row = rowResult.rows[0];
+    if (!row) return fail(res, 400, 'CODE_EXPIRED', 'کد منقضی شده، دوباره دریافت کنید.');
+
+    if (row.attempts >= config.OTP_MAX_ATTEMPTS) {
+      await pool.query(`UPDATE otp_codes SET consumed_at = NOW() WHERE id = $1`, [row.id]);
+      return fail(res, 429, 'TOO_MANY_ATTEMPTS', 'تلاش‌های زیاد؛ کد جدید بگیرید.');
+    }
+
+    const ok = hashCode(config.OTP_SECRET, code) === row.code_hash;
+    await pool.query(`UPDATE otp_codes SET attempts = attempts + 1 WHERE id = $1`, [row.id]);
+
+    if (!ok) {
+      await pool.query(
+        `INSERT INTO auth_audit (phone, action) VALUES ($1, 'verify_fail')`,
+        [phone]
       );
-    } catch (error) {
-      if (error.code === '23505') return fail(res, 409, 'USERNAME_TAKEN', 'این نام کاربری قبلاً ثبت شده است.');
-      throw error;
+      return fail(res, 401, 'INVALID_CODE', 'کد وارد شده اشتباه است.');
     }
-    const player = inserted.rows[0];
-    return res.status(201).json({ token: signAccessToken(player, config), player: publicPlayer(player) });
+
+    await pool.query(`UPDATE otp_codes SET consumed_at = NOW() WHERE id = $1`, [row.id]);
+
+    let playerRow = (await pool.query(
+      `SELECT id, username, referral_code, level, xp, coins, diamonds,
+              games_played, games_won, avatar_id, frame_id, is_guest, phone
+         FROM players WHERE phone = $1`,
+      [phone]
+    )).rows[0];
+
+    if (!playerRow) {
+      const id = crypto.randomUUID();
+      const username = 'p_' + phone;
+      const referralCode = 'P-' + crypto.randomBytes(5).toString('hex').toUpperCase();
+      const inserted = await pool.query(
+        `INSERT INTO players(id, username, username_normalized, password_hash, referral_code,
+                             coins, diamonds, is_guest, phone)
+         VALUES ($1, $2, $3, NULL, $4, $5, $6, FALSE, $7)
+         RETURNING id, username, referral_code, level, xp, coins, diamonds,
+                   games_played, games_won, avatar_id, frame_id, is_guest, phone`,
+        [id, username, username, referralCode,
+         INITIAL_PLAYER_WALLET.coins, INITIAL_PLAYER_WALLET.diamonds, phone]
+      );
+      playerRow = inserted.rows[0];
+    }
+
+    await pool.query(
+      `INSERT INTO auth_audit (phone, action) VALUES ($1, 'verify_ok')`,
+      [phone]
+    );
+
+    return res.json({
+      token: signAccessToken(playerRow, config),
+      player: publicPlayer(playerRow)
+    });
   } catch (error) { next(error); }
 });
 
-app.post('/api/v1/auth/login', authLimiter, async (req, res, next) => {
-  try {
-    const input = z.object({ username: usernameSchema, password: passwordSchema }).safeParse(req.body);
-    if (!input.success) return fail(res, 400, 'VALIDATION_ERROR', 'نام کاربری یا گذرواژه معتبر نیست.');
-    const result = await pool.query(
-      'SELECT id, username, password_hash FROM players WHERE username_normalized = $1',
-      [input.data.username.toLocaleLowerCase()]
-    );
-    const row = result.rows[0];
-    if (!row || !(await argon2.verify(row.password_hash, input.data.password))) {
-      return fail(res, 401, 'INVALID_CREDENTIALS', 'نام کاربری یا گذرواژه اشتباه است.');
-    }
-    const player = await getPlayer(row.id);
-    return res.json({ token: signAccessToken(player, config), player: publicPlayer(player) });
-  } catch (error) { next(error); }
-});
+// ---- Old auth routes: deprecated ----
+app.post('/api/v1/auth/register', (_req, res) =>
+  fail(res, 410, 'DEPRECATED_USE_PHONE_OTP', 'از ورود با شماره موبایل استفاده کنید.'));
+app.post('/api/v1/auth/login', (_req, res) =>
+  fail(res, 410, 'DEPRECATED_USE_PHONE_OTP', 'از ورود با شماره موبایل استفاده کنید.'));
 
-app.post('/api/v1/auth/guest', authLimiter, async (_req, res, next) => {
-  try {
-    const id = crypto.randomUUID();
-    const username = 'guest_' + crypto.randomBytes(6).toString('hex');
-    const referralCode = 'G-' + crypto.randomBytes(5).toString('hex').toUpperCase();
-    const passwordHash = await argon2.hash(crypto.randomBytes(32).toString('hex'), { type: argon2.argon2id });
-    const inserted = await pool.query(
-      `INSERT INTO players(id, username, username_normalized, password_hash, referral_code, coins, diamonds, is_guest)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, TRUE)
-       RETURNING id, username, referral_code, level, xp, coins, diamonds, games_played, games_won, avatar_id, frame_id, is_guest`,
-      [id, username, username.toLocaleLowerCase(), passwordHash, referralCode, INITIAL_PLAYER_WALLET.coins, INITIAL_PLAYER_WALLET.diamonds]
-    );
-    const player = inserted.rows[0];
-    return res.status(201).json({ token: signAccessToken(player, config), player: publicPlayer(player) });
-  } catch (error) { next(error); }
-});
 
 app.get('/api/v1/me', auth, async (req, res, next) => {
   try {

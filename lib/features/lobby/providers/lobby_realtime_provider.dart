@@ -106,6 +106,16 @@ class LobbyRealtimeController extends StateNotifier<LobbyRealtimeState> {
       }
     });
 
+    _chatSub = socket.chatStream.listen((message) {
+      if (mounted && identical(_socket, socket)) {
+        final username = message['username']?.toString() ?? 'بازیکن';
+        final body = message['text']?.toString() ?? '';
+        if (body.isNotEmpty) {
+          state = state.copyWith(chatMessages: [...state.chatMessages, '$username: $body']);
+        }
+      }
+    });
+
     _errorSub = socket.errorStream.listen((error) {
       if (mounted && identical(_socket, socket)) {
         state = state.copyWith(error: error);

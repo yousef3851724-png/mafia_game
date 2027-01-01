@@ -16,7 +16,17 @@ const schema = z.object({
   OPENAI_MODEL: z.string().trim().min(1).default('gpt-4.1-mini'),
   ZARINPAL_MERCHANT_ID: z.string().optional().default(''),
   ZARINPAL_SANDBOX: z.enum(['true', 'false']).default('true'),
-  PUBLIC_BASE_URL: z.string().optional().default('')
+  PUBLIC_BASE_URL: z.string().optional().default(''),
+
+  // ---- Phone OTP Auth ----
+  OTP_SECRET: z.string().optional().default(''),
+  OTP_TTL_SECONDS: z.coerce.number().int().min(60).max(600).default(120),
+  OTP_MAX_ATTEMPTS: z.coerce.number().int().min(1).max(10).default(5),
+  OTP_RESEND_SECONDS: z.coerce.number().int().min(30).max(300).default(60),
+  SMS_PROVIDER: z.enum(['mock', 'smsir', 'kavenegar']).default('mock'),
+  SMS_API_KEY: z.string().optional().default(''),
+  SMS_SENDER: z.string().optional().default(''),
+  SMS_TEMPLATE_ID: z.string().optional().default('')
 });
 
 function loadConfig(env = process.env) {
@@ -26,8 +36,20 @@ function loadConfig(env = process.env) {
     throw new Error(`Invalid backend configuration: ${details}`);
   }
   const value = parsed.data;
+
+  // در production، OTP_SECRET باید صریحاً ست شود
+  let otpSecret = value.OTP_SECRET;
+  if (value.NODE_ENV === 'production' && otpSecret.length < 32) {
+    throw new Error('Invalid backend configuration: OTP_SECRET must contain at least 32 characters in production');
+  }
+  // در dev/test: اگر ست نشده باشد از JWT_SECRET استفاده می‌کنیم (همان ۳۲+ کاراکتر)
+  if (otpSecret.length < 32) {
+    otpSecret = value.JWT_SECRET;
+  }
+
   return Object.freeze({
     ...value,
+    OTP_SECRET: otpSecret,
     DATABASE_SSL: value.DATABASE_SSL === 'true',
     ZARINPAL_SANDBOX: value.ZARINPAL_SANDBOX === 'true',
     CORS_ORIGINS: value.CORS_ORIGINS.split(',').map(x => x.trim()).filter(Boolean)
