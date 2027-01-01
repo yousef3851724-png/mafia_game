@@ -54,12 +54,31 @@ class LobbyPlayerRT extends Equatable {
   List<Object?> get props => [id, name, avatarUrl, ready, isHost, isAlive, seat];
 }
 
+class LobbyChatMessage extends Equatable {
+  final String sender;
+  final String text;
+  final DateTime time;
+  final String? avatarUrl;
+  final bool isHost;
+
+  const LobbyChatMessage({
+    required this.sender,
+    required this.text,
+    required this.time,
+    this.avatarUrl,
+    this.isHost = false,
+  });
+
+  @override
+  List<Object?> get props => [sender, text, time, avatarUrl, isHost];
+}
+
 class LobbyRealtimeState extends Equatable {
   final LobbyConnectionStatus status;
   final String? roomId;
   final String? myId;
   final List<LobbyPlayerRT> players;
-  final List<String> chatMessages;
+  final List<LobbyChatMessage> chatMessages;
   final String? error;
   final DateTime? lastUpdate;
 
@@ -78,7 +97,7 @@ class LobbyRealtimeState extends Equatable {
     String? roomId,
     String? myId,
     List<LobbyPlayerRT>? players,
-    List<String>? chatMessages,
+    List<LobbyChatMessage>? chatMessages,
     String? error,
     DateTime? lastUpdate,
   }) =>
@@ -94,17 +113,17 @@ class LobbyRealtimeState extends Equatable {
 
   LobbyPlayerRT? get me {
     if (myId == null) return null;
-    try {
-      return players.firstWhere((p) => p.id == myId);
-    } catch (_) {
-      return null;
+    for (final p in players) {
+      if (p.id == myId) return p;
     }
+    return null;
   }
 
   bool get isHost => me?.isHost ?? false;
   bool get amReady => me?.ready ?? false;
   int get readyCount => players.where((p) => p.ready).length;
-  bool get allReady => players.isNotEmpty && players.every((player) => player.ready || player.isHost);
+  bool get allReady =>
+      players.isNotEmpty && players.every((player) => player.ready || player.isHost);
 
   @override
   List<Object?> get props =>
